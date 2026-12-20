@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { DEFAULTS, EDITORIAL_GUIDELINE, MODELS } from "./config.ts";
 import { BudgetExceededError } from "./cost.ts";
-import { loadApprovedKnowledge } from "./knowledge.ts";
+import { loadApprovedKnowledge, missingKnowledge } from "./knowledge.ts";
 import { runPipeline } from "./pipeline.ts";
 import { loadPlan } from "./plan.ts";
 import { researchPrompt } from "./prompts.ts";
@@ -50,13 +50,15 @@ async function main(): Promise<number> {
   if (targetUsd > hardCapUsd) throw new Error("--target は --hard-cap 以下にしてください");
 
   if (values["dry-run"]) {
-    const knowledge = await loadApprovedKnowledge(plan.knowledge_tags);
+    const knowledge = await loadApprovedKnowledge({ ids: plan.knowledge_ids, tags: plan.knowledge_tags });
+    const missing = missingKnowledge(plan, knowledge);
     const guideline = await fs.readFile(EDITORIAL_GUIDELINE, "utf8");
     const research = researchPrompt(plan, plan.max_searches ?? DEFAULTS.maxSearches);
     console.log([
       `企画: ${plan.id} v${plan.version}（${file}）`,
       `状態: ${plan.status}${plan.status === "approved_outline" ? "" : " → 生成するには approved_outline への変更が必要"}`,
-      `承認済みナレッジ: ${knowledge.length} 件${plan.knowledge_required && knowledge.length === 0 ? "（必要なのに不足。生成時はここで止まる）" : ""}`,
+      `承認済みナレッジ: ${knowledge.length} 件${knowledge.length ? `（${knowledge.map((k) => `${k.id} v${k.version}`).join("、")}）` : ""}`,
+      ...(missing.length ? [`不足: ${missing.join("、")} → 生成時はここで止まる`] : []),
       `編集方針: ${guideline.length.toLocaleString()} 文字`,
       `モデル: 作成 ${MODELS.writer} ／ レビュー ${MODELS.reviewer}`,
       `上限: $${hardCapUsd} ／ 目標: $${targetUsd} ／ レビュー最大 ${maxReviewRounds} 回`,

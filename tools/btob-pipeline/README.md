@@ -53,7 +53,7 @@ npm run typecheck
 
 ## 企画ファイル
 
-`plans/<ID>.yaml`。形式は `src/plan.ts` の `PlanSchema`。構成を承認したら `status` を `approved_outline` に変え、構成を変えたら `version` を上げる。
+`plans/<ID>.yaml`。形式は `src/plan.ts` の `PlanSchema`。使うナレッジは `knowledge_ids` で id を指定する（指定すると `knowledge_tags` は見ない）。`knowledge_required: true` で指定した id が承認済みにないときは、API を呼ぶ前に止まる。構成を承認したら `status` を `approved_outline` に変え、構成を変えたら `version` を上げる。
 
 ## 本文中の出典表記
 

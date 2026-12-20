@@ -17,6 +17,8 @@ export const PlanSchema = z.object({
   knowledge_required: z.boolean(),
   /** 使ってよい承認済みナレッジのタグ。空なら照合しない */
   knowledge_tags: z.array(z.string()).default([]),
+  /** 使う承認済みナレッジの id。指定したらこれだけを使い、knowledge_tags は見ない */
+  knowledge_ids: z.array(z.string()).default([]),
   cta: z.string().min(1),
   max_searches: z.number().int().min(0).max(20).optional(),
   notes: z.string().optional(),

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { BudgetExceededError, Ledger, usdOf } from "../src/cost.ts";
-import { loadApprovedKnowledge, parseKnowledgeFile } from "../src/knowledge.ts";
+import { loadApprovedKnowledge, missingKnowledge, parseKnowledgeFile } from "../src/knowledge.ts";
 import { lintJa } from "../src/lint-ja.ts";
 import { decideStatus, previousStatus, type FinalChecks } from "../src/pipeline.ts";
 import { assertGeneratable, loadPlan } from "../src/plan.ts";
@@ -76,15 +76,28 @@ test("ナレッジ：approved・reusable・approved_at ありの最新版だけ�
   await fs.writeFile(path.join(dir, "K1-v2.md"), doc("K1", 2, "approved", "reusable", "2026-12-10", "新しい"));
   await fs.writeFile(path.join(dir, "K2.md"), doc("K2", 1, "approved", "this_article", "2026-12-10", "再利用不可"));
   await fs.writeFile(path.join(dir, "K3.md"), doc("K3", 1, "approved", "reusable", null, "日付なし"));
-  const entries = await loadApprovedKnowledge([], dir);
+  const entries = await loadApprovedKnowledge({ ids: [], tags: [] }, dir);
   assert.deepEqual(entries.map((e) => [e.id, e.version, e.body]), [["K1", 2, "新しい"]]);
-  assert.deepEqual(await loadApprovedKnowledge(["別タグ"], dir), []);
-  assert.deepEqual(await loadApprovedKnowledge([], path.join(dir, "none")), []);
+  assert.deepEqual(await loadApprovedKnowledge({ ids: [], tags: ["別タグ"] }, dir), []);
+  assert.deepEqual(await loadApprovedKnowledge({ ids: [], tags: [] }, path.join(dir, "none")), []);
+  // id 指定はタグより優先し、指定外の id は混ぜない
+  await fs.writeFile(path.join(dir, "K4.md"), doc("K4", 1, "approved", "reusable", "2026-12-10", "同じタグ"));
+  const byId = await loadApprovedKnowledge({ ids: ["K1"], tags: ["展示会"] }, dir);
+  assert.deepEqual(byId.map((e) => e.id), ["K1"]);
+});
+
+test("ナレッジ：必須なのに足りなければ不足を返し、生成前に止められる", () => {
+  const k1 = { id: "K1", version: 1, tags: [], body: "", file: "" };
+  assert.deepEqual(missingKnowledge({ knowledge_required: true, knowledge_ids: ["K1", "K2"] }, [k1]), ["K2"]);
+  assert.deepEqual(missingKnowledge({ knowledge_required: true, knowledge_ids: ["K1"] }, [k1]), []);
+  assert.equal(missingKnowledge({ knowledge_required: true, knowledge_ids: [] }, []).length, 1);
+  assert.deepEqual(missingKnowledge({ knowledge_required: false, knowledge_ids: ["K9"] }, []), []);
 });
 
 test("ナレッジ：drafts の形式（status=draft）は使わない", async () => {
-  const text = await fs.readFile(new URL("../../../docs/btob-media/knowledge/drafts/Q01.md", import.meta.url), "utf8");
-  assert.equal(parseKnowledgeFile(text, "Q01.md"), null);
+  // drafts の実ファイルは承認で approved/ へ移るため、同じ形式の固定文字列で確かめる
+  const text = ["---", 'id: "Q99"', "version: 1", 'kind: "judgment"', 'tags: ["実績"]', 'status: "draft"', 'scope: "editorial_review"', "approved_at: null", "---", "本文"].join("\n");
+  assert.equal(parseKnowledgeFile(text, "Q99.md"), null);
 });
 
 test("企画：plans/ の YAML は形式どおりに読め、構成承認前は生成しない", async () => {

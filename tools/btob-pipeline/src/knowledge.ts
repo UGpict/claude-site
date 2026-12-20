@@ -33,8 +33,11 @@ export function parseKnowledgeFile(text: string, file: string): KnowledgeEntry |
   return { id, version, tags, body: body.trim(), file };
 }
 
+/** 企画で使うナレッジの絞り方。ids を指定したらそれだけを使い、tags は見ない */
+export type KnowledgeFilter = { ids: string[]; tags: string[] };
+
 /** 承認済みの各 id の最新版を返す。drafts は読まない */
-export async function loadApprovedKnowledge(tags: string[], dir = KNOWLEDGE_APPROVED_DIR): Promise<KnowledgeEntry[]> {
+export async function loadApprovedKnowledge(filter: KnowledgeFilter, dir = KNOWLEDGE_APPROVED_DIR): Promise<KnowledgeEntry[]> {
   let names: string[];
   try {
     names = (await fs.readdir(dir)).filter((n) => n.endsWith(".md"));
@@ -51,6 +54,17 @@ export async function loadApprovedKnowledge(tags: string[], dir = KNOWLEDGE_APPR
     if (!prev || entry.version > prev.version) latest.set(entry.id, entry);
   }
   const all = [...latest.values()].sort((a, b) => a.id.localeCompare(b.id));
-  if (tags.length === 0) return all;
-  return all.filter((e) => e.tags.some((t) => tags.includes(t)));
+  if (filter.ids.length > 0) return all.filter((e) => filter.ids.includes(e.id));
+  if (filter.tags.length === 0) return all;
+  return all.filter((e) => e.tags.some((t) => filter.tags.includes(t)));
+}
+
+/**
+ * 生成前に足りないナレッジを返す。ids 指定なら承認済みでない id を、
+ * 指定なしで必須なら「該当なし」を返す。空配列なら生成してよい
+ */
+export function missingKnowledge(plan: { knowledge_required: boolean; knowledge_ids: string[] }, found: KnowledgeEntry[]): string[] {
+  if (!plan.knowledge_required) return [];
+  if (plan.knowledge_ids.length > 0) return plan.knowledge_ids.filter((id) => !found.some((e) => e.id === id));
+  return found.length === 0 ? ["（該当するナレッジなし）"] : [];
 }

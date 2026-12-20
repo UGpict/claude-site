@@ -9,7 +9,7 @@ import {
   buildSources, checkGrounding, formatGrounding, jstDate, numberDiff, searchFailureKind,
   type GroundingFinding, type Sources,
 } from "./grounding.ts";
-import { loadApprovedKnowledge, type KnowledgeEntry } from "./knowledge.ts";
+import { loadApprovedKnowledge, missingKnowledge, type KnowledgeEntry } from "./knowledge.ts";
 import { lintJa, formatFindings, type LintFinding } from "./lint-ja.ts";
 import { runStage, type StageOptions, type StageResult } from "./llm.ts";
 import { notifyFailure } from "./notify.ts";
@@ -111,10 +111,11 @@ export async function runPipeline(
   deps: PipelineDeps = {},
 ): Promise<{ dir: string; status: RunStatus }> {
   assertGeneratable(plan);
-  const knowledge = await loadApprovedKnowledge(plan.knowledge_tags);
-  if (plan.knowledge_required && knowledge.length === 0) {
+  const knowledge = await loadApprovedKnowledge({ ids: plan.knowledge_ids, tags: plan.knowledge_tags });
+  const missing = missingKnowledge(plan, knowledge);
+  if (missing.length > 0) {
     // 検索の前に止める（費用ゼロ）。著者の経験を推測で埋めない
-    throw new Error(`${plan.id} は承認済みナレッジが必要ですが、該当するものがありません。knowledge/approved/ に承認済みの要約を置いてから実行してください。`);
+    throw new Error(`${plan.id} は承認済みナレッジが必要ですが、不足しています：${missing.join("、")}。knowledge/approved/ に承認済みの要約を置いてから実行してください。`);
   }
   const guideline = await fs.readFile(EDITORIAL_GUIDELINE, "utf8");
   const styleGuide = await readOptional(STYLE_GUIDE);
