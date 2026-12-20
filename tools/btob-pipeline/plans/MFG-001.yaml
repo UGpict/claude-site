@@ -1,7 +1,7 @@
 # 試作1本目（article-pipeline.md §6）。構成を承認したら status を approved_outline に変える
 id: MFG-001
 version: 1
-status: outlined
+status: approved_outline
 priority: 1
 role: parent
 reader: 展示会の予算を任された製造業の営業担当者

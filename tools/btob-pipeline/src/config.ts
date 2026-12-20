@@ -44,6 +44,6 @@ export const DEFAULTS = {
   maxSearches: 6,
   /** 自動修正は最大2回（article-pipeline.md §4） */
   maxReviewRounds: 2,
-  maxTokens: { research: 16_000, extract: 16_000, write: 24_000, review: 32_000 },
+  maxTokens: { research: 16_000, write: 24_000, review: 32_000 },
   effort: { research: "medium", write: "medium", review: "high" },
 } as const;

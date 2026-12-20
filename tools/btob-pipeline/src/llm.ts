@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { EST_INPUT_TOKENS_PER_SEARCH } from "./config.ts";
 import type { Ledger } from "./cost.ts";
+import { collectCitations, collectSearchOutcome, type Citation, type SearchOutcome } from "./grounding.ts";
+import { DEFAULT_RETRY, withRetry, type RetryDeps, type RetryPolicy } from "./retry.ts";
 
 type StreamParams = Parameters<Anthropic["beta"]["messages"]["stream"]>[0];
 type Effort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -23,52 +25,71 @@ export type StageResult = {
   text: string;
   parsed: unknown;
   servedModel: string;
-  searchResults: Array<{ url: string; title: string }>;
+  search: SearchOutcome;
+  citations: Citation[];
+  /** 調査用に保存する、全ターンの応答ブロック */
+  raw: Anthropic.Beta.BetaContentBlock[][];
 };
 
+export type StageOptions = { retry?: RetryPolicy; retryDeps?: Partial<RetryDeps> };
+
+/** 再試行しても結果が変わらない失敗（拒否・出力切れなど） */
 export class StageError extends Error {}
 
 const MAX_PAUSE_RESUMES = 5;
 
-export async function runStage(client: Anthropic, ledger: Ledger, req: StageRequest): Promise<StageResult> {
+/**
+ * 検索は基本版（web_search_20250305）を使う。新しい版は検索をコード実行の中で行うため、
+ * 結果と引用がコード実行の出力に入り、出典として取り出せない（MFG-001 の初回で空振りした原因）。
+ */
+function searchTool(maxSearches: number): StreamParams["tools"] {
+  if (maxSearches <= 0) return undefined;
+  return [{
+    type: "web_search_20250305",
+    name: "web_search",
+    max_uses: maxSearches,
+    user_location: { type: "approximate", country: "JP", timezone: "Asia/Tokyo" },
+  }];
+}
+
+export async function runStage(client: Anthropic, ledger: Ledger, req: StageRequest, opts: StageOptions = {}): Promise<StageResult> {
+  const policy = opts.retry ?? DEFAULT_RETRY;
   const maxSearches = req.maxSearches ?? 0;
-  const tools: StreamParams["tools"] = maxSearches > 0
-    ? [{
-        type: "web_search_20260318",
-        name: "web_search",
-        max_uses: maxSearches,
-        user_location: { type: "approximate", country: "JP", timezone: "Asia/Tokyo" },
-      }]
-    : undefined;
+  const tools = searchTool(maxSearches);
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: req.prompt }];
   const betas = req.serverFallback ? ["server-side-fallback-2026-07-01"] : undefined;
 
-  const counted = await client.beta.messages.countTokens({ model: req.model, system: req.system, messages, tools, betas });
+  const counted = await withRetry(`${req.stage}（トークン見積もり）`,
+    () => client.beta.messages.countTokens({ model: req.model, system: req.system, messages, tools, betas }),
+    policy, opts.retryDeps);
   let estInput = counted.input_tokens + maxSearches * EST_INPUT_TOKENS_PER_SEARCH;
 
   let final: (Anthropic.Beta.BetaMessage & { parsed_output?: unknown }) | undefined;
-  const searchResults: StageResult["searchResults"] = [];
+  const search: SearchOutcome = { results: [], errors: [] };
+  const citations: Citation[] = [];
+  const raw: StageResult["raw"] = [];
   let fallback = false;
 
-  for (let attempt = 0; attempt <= MAX_PAUSE_RESUMES; attempt++) {
+  for (let resume = 0; resume <= MAX_PAUSE_RESUMES; resume++) {
     ledger.assertCanAfford({
       stage: req.stage,
       model: req.model,
       estInputTokens: estInput,
       maxOutputTokens: req.maxTokens,
-      maxSearches: attempt === 0 ? maxSearches : 0,
+      maxSearches: resume === 0 ? maxSearches : 0,
     });
-    const stream = client.beta.messages.stream({
-      model: req.model,
-      max_tokens: req.maxTokens,
-      system: req.system,
-      messages,
-      tools,
-      betas,
-      ...(req.serverFallback ? { fallbacks: "default" as const } : {}),
-      output_config: { effort: req.effort, ...(req.format ? { format: req.format } : {}) },
-    });
-    const msg = await stream.finalMessage();
+    // 失敗した呼び出しは応答が完成していないので、費用は成功した回だけを計上する
+    const msg = await withRetry(req.stage, () =>
+      client.beta.messages.stream({
+        model: req.model,
+        max_tokens: req.maxTokens,
+        system: req.system,
+        messages,
+        tools,
+        betas,
+        ...(req.serverFallback ? { fallbacks: "default" as const } : {}),
+        output_config: { effort: req.effort, ...(req.format ? { format: req.format } : {}) },
+      }).finalMessage(), policy, opts.retryDeps);
     fallback ||= msg.content.some((b) => b.type === "fallback");
     ledger.record({
       stage: req.stage,
@@ -78,7 +99,9 @@ export async function runStage(client: Anthropic, ledger: Ledger, req: StageRequ
       stopReason: msg.stop_reason,
       usage: msg.usage,
     });
-    collectSearchResults(msg.content, searchResults);
+    raw.push(msg.content);
+    collectSearchOutcome(msg.content, search);
+    collectCitations(msg.content, citations);
     final = msg;
     if (msg.stop_reason !== "pause_turn") break;
     messages.push({ role: "assistant", content: msg.content });
@@ -102,24 +125,13 @@ export async function runStage(client: Anthropic, ledger: Ledger, req: StageRequ
       throw new StageError(`${req.stage}: 想定外の stop_reason=${final.stop_reason}`);
   }
 
-  const text = final.content
+  // 再開をまたいだ場合も、全ターンの本文をつなげる
+  const text = raw.flat()
     .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
     .map((b) => b.text)
     .join("");
   if (req.format && final.parsed_output == null) {
     throw new StageError(`${req.stage}: 構造化出力を読み取れませんでした`);
   }
-  return { text, parsed: final.parsed_output ?? null, servedModel: final.model, searchResults };
-}
-
-/** 成功した検索結果の URL だけを集める（エラー時の content は配列ではなくオブジェクト） */
-function collectSearchResults(content: Anthropic.Beta.BetaContentBlock[], into: StageResult["searchResults"]): void {
-  for (const block of content) {
-    if (block.type !== "web_search_tool_result" || !Array.isArray(block.content)) continue;
-    for (const r of block.content) {
-      if (r.type === "web_search_result" && !into.some((x) => x.url === r.url)) {
-        into.push({ url: r.url, title: r.title });
-      }
-    }
-  }
+  return { text, parsed: final.parsed_output ?? null, servedModel: final.model, search, citations, raw };
 }

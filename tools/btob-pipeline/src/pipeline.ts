@@ -5,14 +5,17 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { DEFAULTS, EDITORIAL_GUIDELINE, MODELS, OUT_DIR, REPO_ROOT } from "./config.ts";
 import { BudgetExceededError, Ledger } from "./cost.ts";
+import {
+  buildSources, checkGrounding, formatGrounding, jstDate, numberDiff, searchFailureKind,
+  type GroundingFinding, type Sources,
+} from "./grounding.ts";
 import { loadApprovedKnowledge, type KnowledgeEntry } from "./knowledge.ts";
 import { lintJa, formatFindings, type LintFinding } from "./lint-ja.ts";
-import { runStage } from "./llm.ts";
+import { runStage, type StageOptions, type StageResult } from "./llm.ts";
+import { notifyFailure } from "./notify.ts";
 import { assertGeneratable, type Plan } from "./plan.ts";
-import {
-  extractPrompt, researchPrompt, reviewPrompt, writePrompt,
-  ReviewSchema, SourcesSchema, type Review, type Sources,
-} from "./prompts.ts";
+import { researchPrompt, reviewPrompt, writePrompt, ReviewSchema, type Review } from "./prompts.ts";
+import { TransientError, withRetry } from "./retry.ts";
 
 export type RunOptions = {
   hardCapUsd: number;
@@ -36,8 +39,12 @@ type RunRecord = {
   totalUsd: number;
   targetUsd: number;
   hardCapUsd: number;
+  stage?: string;
   error?: string;
 };
+
+/** 検索で根拠を1件も得られなかった。再試行しても同じなので人に戻す */
+export class GroundingError extends Error {}
 
 const STYLE_GUIDE = path.join(REPO_ROOT, ".claude", "skills", "natural-ja-writing", "SKILL.md");
 
@@ -95,7 +102,14 @@ async function acquireRunDir(plan: Plan, force: boolean): Promise<{ dir: string;
   }
 }
 
-export async function runPipeline(plan: Plan, opts: RunOptions, log: (msg: string) => void): Promise<{ dir: string; status: RunStatus }> {
+export type PipelineDeps = { client?: Anthropic; stage?: StageOptions };
+
+export async function runPipeline(
+  plan: Plan,
+  opts: RunOptions,
+  log: (msg: string) => void,
+  deps: PipelineDeps = {},
+): Promise<{ dir: string; status: RunStatus }> {
   assertGeneratable(plan);
   const knowledge = await loadApprovedKnowledge(plan.knowledge_tags);
   if (plan.knowledge_required && knowledge.length === 0) {
@@ -120,34 +134,55 @@ export async function runPipeline(plan: Plan, opts: RunOptions, log: (msg: strin
     hardCapUsd: opts.hardCapUsd,
   };
   const write = (name: string, body: string) => fs.writeFile(path.join(dir, name), body, "utf8");
+  const saveRaw = (stage: string, res: StageResult) => write(`raw-${stage}.json`, JSON.stringify(res.raw, null, 2));
+  const stageOpts: StageOptions = {
+    ...deps.stage,
+    retryDeps: {
+      ...deps.stage?.retryDeps,
+      onRetry: ({ label, attempt, delayMs, error }) =>
+        log(`${label}: 一時的な失敗（${error instanceof Error ? error.message : String(error)}）。${(delayMs / 1000).toFixed(1)}秒後に再試行 ${attempt}回目`),
+    },
+  };
 
   try {
-    const client = new Anthropic();
+    // SDK 側の自動再試行は切り、再試行は withRetry に一本化する（二重に回さない）
+    const client = deps.client ?? new Anthropic({ maxRetries: 0 });
     const maxSearches = plan.max_searches ?? DEFAULTS.maxSearches;
 
-    log("調査（Web検索）…");
-    const research = await runStage(client, ledger, {
-      stage: "research",
-      model: MODELS.writer,
-      ...researchPrompt(plan, maxSearches),
-      maxTokens: DEFAULTS.maxTokens.research,
-      effort: DEFAULTS.effort.research,
-      maxSearches,
-    });
-    await write("research.md", research.text);
-
-    log("出典の整理…");
-    const extracted = await runStage(client, ledger, {
-      stage: "extract",
-      model: MODELS.writer,
-      ...extractPrompt(research.text, research.searchResults),
-      maxTokens: DEFAULTS.maxTokens.extract,
-      effort: "low",
-      format: betaZodOutputFormat(SourcesSchema),
-    });
-    const sources = keepReturnedUrls(SourcesSchema.parse(extracted.parsed), research.searchResults);
+    record.stage = "research";
+    let sources: Sources = { sources: [], openQuestions: [] };
+    let researchText = "";
+    if (maxSearches > 0) {
+      log("調査（Web検索）…");
+      // 検索ツールが一時エラーで全滅したときは、調査をやり直す（API 自体の失敗は runStage 内で再試行済み）
+      const research = await withRetry("research", async () => {
+        const res = await runStage(client, ledger, {
+          stage: "research",
+          model: MODELS.writer,
+          ...researchPrompt(plan, maxSearches),
+          maxTokens: DEFAULTS.maxTokens.research,
+          effort: DEFAULTS.effort.research,
+          maxSearches,
+        }, stageOpts);
+        await saveRaw("research", res);
+        const kind = searchFailureKind(res.search);
+        if (kind === "transient") throw new TransientError(`検索ツールが一時エラーを返しました（${res.search.errors.join(", ")}）`);
+        if (kind === "empty") {
+          throw new GroundingError(`検索結果を1件も得られませんでした${res.search.errors.length ? `（${res.search.errors.join(", ")}）` : ""}。検索語か企画を見直してください。`);
+        }
+        return res;
+      }, stageOpts.retry, stageOpts.retryDeps);
+      researchText = research.text;
+      sources = buildSources(research.citations, research.search, research.text, jstDate());
+      log(`検索結果 ${research.search.results.length} 件、引用 ${research.citations.length} 件 → 出典 ${sources.sources.length} 件`);
+    } else {
+      log("この企画は検索なし（一般式と仮定だけで書く）");
+    }
+    await write("research.md", researchText || "（検索なしの企画）");
     await write("sources.json", JSON.stringify(sources, null, 2));
+    const sourceIds = sources.sources.map((s) => s.id);
 
+    record.stage = "write";
     log("執筆…");
     const draft = await runStage(client, ledger, {
       stage: "write",
@@ -155,7 +190,7 @@ export async function runPipeline(plan: Plan, opts: RunOptions, log: (msg: strin
       ...writePrompt(plan, guideline, styleGuide, sources, knowledge),
       maxTokens: DEFAULTS.maxTokens.write,
       effort: DEFAULTS.effort.write,
-    });
+    }, stageOpts);
     await write("draft.md", draft.text);
 
     let article = draft.text;
@@ -163,19 +198,19 @@ export async function runPipeline(plan: Plan, opts: RunOptions, log: (msg: strin
     let unverifiedFix = false;
     let stoppedByBudget = false;
     for (let round = 1; round <= opts.maxReviewRounds; round++) {
+      record.stage = `review-${round}`;
       log(`レビュー ${round} 回目…`);
-      const lint = lintJa(article);
       let res;
       try {
         res = await runStage(client, ledger, {
           stage: `review-${round}`,
           model: MODELS.reviewer,
-          ...reviewPrompt(plan, guideline, sources, knowledge, article, lint, round),
+          ...reviewPrompt(plan, guideline, sources, knowledge, article, lintJa(article), checkGrounding(article, sourceIds), round),
           maxTokens: DEFAULTS.maxTokens.review,
           effort: DEFAULTS.effort.review,
           format: betaZodOutputFormat(ReviewSchema),
           serverFallback: true,
-        });
+        }, stageOpts);
       } catch (err) {
         // 2回目以降が上限で呼べないときは、直前の修正版を未検証のまま人に回す
         if (round > 1 && err instanceof BudgetExceededError) {
@@ -200,14 +235,28 @@ export async function runPipeline(plan: Plan, opts: RunOptions, log: (msg: strin
     if (reviews.at(-1)?.verdict !== "fix") unverifiedFix = false;
     await write("article.md", article);
 
-    const finalLint = lintJa(article);
-    const last = reviews.at(-1)!;
-    record.status = decideStatus(last, unverifiedFix, finalLint);
+    record.stage = "finalize";
+    const last = reviews.at(-1);
+    if (!last) throw new Error("レビュー結果がありません");
+    const checks: FinalChecks = {
+      lint: lintJa(article),
+      grounding: checkGrounding(article, sourceIds),
+      numbers: numberDiff(draft.text, article),
+    };
+    record.status = decideStatus(last, unverifiedFix, checks);
     record.totalUsd = ledger.spentUsd;
-    await write("review.md", morningMemo(plan, record, reviews, finalLint, sources, knowledge, unverifiedFix, stoppedByBudget));
+    await write("review.md", morningMemo({ plan, record, reviews, checks, sources, knowledge, unverifiedFix, stoppedByBudget }));
     return { dir, status: record.status };
   } catch (err) {
     record.error = err instanceof Error ? err.message : String(err);
+    await notifyFailure({
+      planId: plan.id,
+      planVersion: plan.version,
+      stage: record.stage ?? "start",
+      message: record.error,
+      runDir: dir,
+      spentUsd: ledger.spentUsd,
+    });
     throw err;
   } finally {
     record.totalUsd = ledger.spentUsd;
@@ -217,23 +266,16 @@ export async function runPipeline(plan: Plan, opts: RunOptions, log: (msg: strin
   }
 }
 
-/** 検索で実際に返った URL 以外の出典は捨てる（モデルが URL を作ることへの備え） */
-export function keepReturnedUrls(sources: Sources, returned: Array<{ url: string }>): Sources {
-  const allowed = new Set(returned.map((r) => r.url));
-  const kept = sources.sources.filter((s) => allowed.has(s.url));
-  const dropped = sources.sources.filter((s) => !allowed.has(s.url));
-  return {
-    sources: kept,
-    open_questions: [
-      ...sources.open_questions,
-      ...dropped.map((s) => `出典URLが検索結果に見つからないため除外：${s.supports}（${s.url}）`),
-    ],
-  };
-}
+export type FinalChecks = {
+  lint: LintFinding[];
+  grounding: GroundingFinding[];
+  numbers: { added: string[]; removed: string[] };
+};
 
-export function decideStatus(last: Review, unverifiedFix: boolean, finalLint: LintFinding[]): RunStatus {
+export function decideStatus(last: Review, unverifiedFix: boolean, checks: FinalChecks): RunStatus {
   if (last.verdict === "hold") return "hold";
-  if (unverifiedFix || finalLint.some((f) => f.severity === "error")) return "needs_attention";
+  if (unverifiedFix) return "needs_attention";
+  if ([...checks.lint, ...checks.grounding].some((f) => f.severity === "error")) return "needs_attention";
   if (last.issues.some((i) => i.severity === "critical")) return "needs_attention";
   return "ready_for_review";
 }
@@ -245,30 +287,32 @@ const STATUS_LABEL: Record<RunStatus, string> = {
   failed: "失敗",
 };
 
-function morningMemo(
-  plan: Plan,
-  record: RunRecord,
-  reviews: Review[],
-  finalLint: LintFinding[],
-  sources: Sources,
-  knowledge: KnowledgeEntry[],
-  unverifiedFix: boolean,
-  stoppedByBudget: boolean,
-): string {
-  const last = reviews.at(-1)!;
+function morningMemo(m: {
+  plan: Plan;
+  record: RunRecord;
+  reviews: Review[];
+  checks: FinalChecks;
+  sources: Sources;
+  knowledge: KnowledgeEntry[];
+  unverifiedFix: boolean;
+  stoppedByBudget: boolean;
+}): string {
+  const { plan, record, reviews, checks, sources, knowledge } = m;
+  const last = reviews.at(-1);
   const overTarget = record.totalUsd > record.targetUsd;
-  const why = stoppedByBudget ? "費用の上限に近づいたため" : "自動修正が上限の回数に達したため";
+  const why = m.stoppedByBudget ? "費用の上限に近づいたため" : "自動修正が上限の回数に達したため";
+  const { added, removed } = checks.numbers;
   const lines = [
     `# 朝の確認メモ｜${plan.id} v${plan.version}「${plan.query}」`,
     "",
-    `**${STATUS_LABEL[record.status]}**　${last.summary}`,
-    unverifiedFix ? `\n${why}、最後の修正はレビューで再検証していません。draft.md との差分を確認してください。` : "",
+    `**${STATUS_LABEL[record.status]}**　${last?.summary ?? ""}`,
+    m.unverifiedFix ? `\n${why}、最後の修正はレビューで再検証していません。draft.md との差分を確認してください。` : "",
     "",
     `読者：${plan.reader}`,
     `読後にできること：${plan.goal}`,
     "",
     "## 確認したいこと",
-    ...(last.questions.length ? last.questions.map((q) => `- ${q}`) : ["- なし"]),
+    ...(last?.questions.length ? last.questions.map((q) => `- ${q}`) : ["- なし"]),
     "",
     "## 指摘と対応",
     ...reviews.flatMap((r, i) => [
@@ -276,12 +320,18 @@ function morningMemo(
       ...(r.issues.length ? r.issues.map((x) => `- [${x.severity}] ${x.heading}：${x.problem} → ${x.fix}`) : ["- 指摘なし"]),
     ]),
     "",
-    "## 禁止表現の機械チェック（最終版）",
-    formatFindings(finalLint),
+    "## 機械チェック（最終版）",
+    formatFindings(checks.lint),
+    formatGrounding(checks.grounding),
+    added.length || removed.length
+      ? `初稿から変わった数値：追加 ${added.join("、") || "なし"} ／ 削除 ${removed.join("、") || "なし"}`
+      : "初稿から変わった数値：なし",
     "",
     "## 出典",
-    ...(sources.sources.length ? sources.sources.map((s) => `- [${s.id}] ${s.publisher}「${s.title}」${s.primary ? "（一次資料）" : ""} ${s.url}`) : ["- なし"]),
-    ...(sources.open_questions.length ? ["", "確認できなかった点：", ...sources.open_questions.map((q) => `- ${q}`)] : []),
+    ...(sources.sources.length
+      ? sources.sources.map((s) => `- [${s.id}] ${s.publisher}「${s.title}」${s.url}（確認日 ${s.accessed}、原文の引用 ${s.quotes.length} 件）`)
+      : ["- なし"]),
+    ...(sources.openQuestions.length ? ["", "確認できなかった点：", ...sources.openQuestions.map((q) => `- ${q}`)] : []),
     "",
     "## 使用した知識",
     ...(knowledge.length ? knowledge.map((k) => `- ${k.id} v${k.version}`) : ["- なし"]),
@@ -294,7 +344,8 @@ function morningMemo(
     "## ファイル",
     "- article.md：確認対象の最終版",
     "- draft.md：執筆直後の初稿（差分確認用）",
-    "- research.md / sources.json：調査メモと出典",
+    "- research.md / sources.json：調査メモと出典（sources.json の quotes は API が返した原文）",
+    "- raw-research.json：検索の生の応答（調査用）",
     "- run.json：実行記録",
   ];
   return lines.filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n") + "\n";

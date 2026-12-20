@@ -1,9 +1,10 @@
 // runStage の制御を偽クライアントで確かめる（API は呼ばない）
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { Ledger } from "../src/cost.ts";
-import { runStage, StageError } from "../src/llm.ts";
+import { runStage, StageError, type StageOptions } from "../src/llm.ts";
+import { RetryExhaustedError } from "../src/retry.ts";
 
 type FakeMessage = {
   model: string;
@@ -14,17 +15,18 @@ type FakeMessage = {
   parsed_output?: unknown;
 };
 
-function fakeClient(replies: FakeMessage[]) {
-  const sent: unknown[] = [];
+/** 返答の代わりに Error を入れると、その回は失敗する */
+function fakeClient(replies: Array<FakeMessage | Error>) {
+  const sent: Array<{ messages: unknown[]; tools?: unknown }> = [];
   const client = {
     beta: {
       messages: {
         countTokens: async () => ({ input_tokens: 1_000 }),
-        stream: (params: { messages: unknown[] }) => {
-          sent.push(structuredClone(params.messages));
+        stream: (params: { messages: unknown[]; tools?: unknown }) => {
+          sent.push(structuredClone({ messages: params.messages, tools: params.tools }));
           const reply = replies.shift();
           if (!reply) throw new Error("想定より多く呼ばれた");
-          return { finalMessage: async () => reply };
+          return { finalMessage: async () => { if (reply instanceof Error) throw reply; return reply; } };
         },
       },
     },
@@ -32,24 +34,53 @@ function fakeClient(replies: FakeMessage[]) {
   return { client: client as unknown as Anthropic, sent };
 }
 
+const noWait: StageOptions = { retryDeps: { sleep: async () => {}, random: () => 0 } };
 const base = { stage: "t", model: "claude-sonnet-5", system: "s", prompt: "p", maxTokens: 1_000, effort: "low" as const };
 
-test("pause_turn は履歴に応答を足して再開し、検索結果と費用を全回分集める", async () => {
+test("pause_turn は履歴に応答を足して再開し、本文・検索結果・引用・費用を全ターン分集める", async () => {
   const search = (url: string) => ({
     type: "web_search_tool_result",
-    content: [{ type: "web_search_result", url, title: url }],
+    content: [{ type: "web_search_result", url, title: url, page_age: null }],
+  });
+  const cite = (text: string, url: string) => ({
+    type: "text", text, citations: [{ type: "web_search_result_location", url, title: url, cited_text: `原文 ${url}`, encrypted_index: "" }],
   });
   const { client, sent } = fakeClient([
-    { model: "claude-sonnet-5", stop_reason: "pause_turn", content: [search("https://a.example/")], usage: { input_tokens: 2_000, output_tokens: 100, server_tool_use: { web_search_requests: 1 } } },
+    { model: "claude-sonnet-5", stop_reason: "pause_turn", content: [search("https://a.example/"), cite("前半。", "https://a.example/")], usage: { input_tokens: 2_000, output_tokens: 100, server_tool_use: { web_search_requests: 1 } } },
     { model: "claude-sonnet-5", stop_reason: "end_turn", content: [search("https://b.example/"), { type: "text", text: "完了" }], usage: { input_tokens: 3_000, output_tokens: 200, server_tool_use: { web_search_requests: 1 } } },
   ]);
   const ledger = new Ledger({ hardCapUsd: 1, targetUsd: 0.5 });
-  const res = await runStage(client, ledger, { ...base, maxSearches: 2 });
-  assert.equal(res.text, "完了");
-  assert.deepEqual(res.searchResults.map((r) => r.url), ["https://a.example/", "https://b.example/"]);
-  assert.equal((sent[1] as unknown[]).length, 2, "2回目は user＋assistant の履歴で送る");
+  const res = await runStage(client, ledger, { ...base, maxSearches: 2 }, noWait);
+  assert.equal(res.text, "前半。完了");
+  assert.deepEqual(res.search.results.map((r) => r.url), ["https://a.example/", "https://b.example/"]);
+  assert.deepEqual(res.citations.map((c) => c.citedText), ["原文 https://a.example/"]);
+  assert.equal(res.raw.length, 2);
+  assert.equal(sent[1]?.messages.length, 2, "2回目は user＋assistant の履歴で送る");
   assert.equal(ledger.calls.length, 2);
   assert.equal(ledger.spentUsd.toFixed(4), ((5_000 * 2 + 300 * 10) / 1e6 + 0.02).toFixed(4));
+});
+
+test("検索ツールは結果がそのまま返る基本版（web_search_20250305）を使う", async () => {
+  const { client, sent } = fakeClient([{ model: "claude-sonnet-5", stop_reason: "end_turn", content: [], usage: { input_tokens: 1, output_tokens: 1 } }]);
+  await runStage(client, new Ledger({ hardCapUsd: 1, targetUsd: 0.5 }), { ...base, maxSearches: 3 }, noWait);
+  assert.deepEqual((sent[0]?.tools as Array<{ type: string; max_uses: number }>).map((t) => [t.type, t.max_uses]), [["web_search_20250305", 3]]);
+});
+
+test("API の一時エラー（529）は再試行し、費用は成功した回だけ計上する", async () => {
+  const ok: FakeMessage = { model: "claude-sonnet-5", stop_reason: "end_turn", content: [{ type: "text", text: "ok" }], usage: { input_tokens: 100, output_tokens: 10 } };
+  const { client, sent } = fakeClient([Anthropic.APIError.generate(529, undefined, "overloaded", new Headers()), ok]);
+  const ledger = new Ledger({ hardCapUsd: 1, targetUsd: 0.5 });
+  const res = await runStage(client, ledger, base, noWait);
+  assert.equal(res.text, "ok");
+  assert.equal(sent.length, 2);
+  assert.equal(ledger.calls.length, 1);
+});
+
+test("一時エラーが3回続いたら RetryExhaustedError で止まる", async () => {
+  const err = () => new Anthropic.APIConnectionError({ message: "reset" });
+  const { client, sent } = fakeClient([err(), err(), err()]);
+  await assert.rejects(runStage(client, new Ledger({ hardCapUsd: 1, targetUsd: 0.5 }), base, noWait), RetryExhaustedError);
+  assert.equal(sent.length, 3);
 });
 
 test("拒否と出力切れは止めて、費用だけは記録する", async () => {

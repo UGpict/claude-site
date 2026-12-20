@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { BudgetExceededError, Ledger, usdOf } from "../src/cost.ts";
 import { loadApprovedKnowledge, parseKnowledgeFile } from "../src/knowledge.ts";
 import { lintJa } from "../src/lint-ja.ts";
-import { decideStatus, keepReturnedUrls, previousStatus } from "../src/pipeline.ts";
+import { decideStatus, previousStatus, type FinalChecks } from "../src/pipeline.ts";
 import { assertGeneratable, loadPlan } from "../src/plan.ts";
 
 test("費用：article-pipeline.md §5 の標準ケース（Sonnet 5 / Opus 5.5）と一致する", () => {
@@ -85,28 +85,22 @@ test("ナレッジ：drafts の形式（status=draft）は使わない", async (
   assert.equal(parseKnowledgeFile(text, "Q01.md"), null);
 });
 
-test("企画：MFG-001 は構成承認前なので生成しない", async () => {
+test("企画：plans/ の YAML は形式どおりに読め、構成承認前は生成しない", async () => {
   const { plan } = await loadPlan("MFG-001");
-  assert.equal(plan.status, "outlined");
-  assert.throws(() => assertGeneratable(plan), /approved_outline/);
+  assert.equal(plan.id, "MFG-001");
+  for (const status of ["outlined", "drafted", "published", "dropped"] as const) {
+    assert.throws(() => assertGeneratable({ ...plan, status }), /approved_outline/);
+  }
   assert.doesNotThrow(() => assertGeneratable({ ...plan, status: "approved_outline" }));
 });
 
-test("出典：検索で返っていない URL は除外して未確認事項に回す", () => {
-  const s = { id: "S1", publisher: "p", title: "t", primary: true, excerpt: "e" };
-  const result = keepReturnedUrls(
-    { sources: [{ ...s, url: "https://a.example/", supports: "A" }, { ...s, id: "S2", url: "https://made-up.example/", supports: "B" }], open_questions: [] },
-    [{ url: "https://a.example/" }],
-  );
-  assert.deepEqual(result.sources.map((x) => x.id), ["S1"]);
-  assert.match(result.open_questions[0] ?? "", /made-up/);
-});
-
-test("状態：保留・未検証の修正・禁止表現の残りを区別する", () => {
+test("状態：保留・未検証の修正・禁止表現や出典IDの誤りを区別する", () => {
   const base = { summary: "", issues: [], questions: [], revised_article: null };
+  const clean: FinalChecks = { lint: [], grounding: [], numbers: { added: [], removed: [] } };
   const err = [{ rule: "x", severity: "error" as const, line: 1, text: "" }];
-  assert.equal(decideStatus({ ...base, verdict: "hold" }, false, []), "hold");
-  assert.equal(decideStatus({ ...base, verdict: "pass" }, false, []), "ready_for_review");
-  assert.equal(decideStatus({ ...base, verdict: "fix" }, true, []), "needs_attention");
-  assert.equal(decideStatus({ ...base, verdict: "pass" }, false, err), "needs_attention");
+  assert.equal(decideStatus({ ...base, verdict: "hold" }, false, clean), "hold");
+  assert.equal(decideStatus({ ...base, verdict: "pass" }, false, clean), "ready_for_review");
+  assert.equal(decideStatus({ ...base, verdict: "fix" }, true, clean), "needs_attention");
+  assert.equal(decideStatus({ ...base, verdict: "pass" }, false, { ...clean, lint: err }), "needs_attention");
+  assert.equal(decideStatus({ ...base, verdict: "pass" }, false, { ...clean, grounding: err }), "needs_attention");
 });

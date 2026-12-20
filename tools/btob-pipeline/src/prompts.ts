@@ -1,22 +1,9 @@
 import { z } from "zod";
+import { formatGrounding, type GroundingFinding, type Sources } from "./grounding.ts";
 import type { KnowledgeEntry } from "./knowledge.ts";
 import type { LintFinding } from "./lint-ja.ts";
 import { formatFindings } from "./lint-ja.ts";
 import type { Plan } from "./plan.ts";
-
-export const SourcesSchema = z.object({
-  sources: z.array(z.object({
-    id: z.string().describe("S1, S2 ... の連番"),
-    url: z.string(),
-    publisher: z.string().describe("発行元。分からなければ「不明」"),
-    title: z.string(),
-    primary: z.boolean().describe("公的統計・規格・メーカー公式・一次発表なら true"),
-    supports: z.string().describe("この資料が裏づける主張を1文で"),
-    excerpt: z.string().describe("裏づけとなる箇所の要約または短い引用"),
-  })),
-  open_questions: z.array(z.string()).describe("一次資料で確認できなかった点"),
-});
-export type Sources = z.infer<typeof SourcesSchema>;
 
 export const ReviewSchema = z.object({
   verdict: z.enum(["pass", "fix", "hold"]),
@@ -56,9 +43,13 @@ function knowledgeBlock(entries: KnowledgeEntry[]): string {
     .join("\n")}`;
 }
 
+/** 原文の抜粋は API が返した cited_text そのもの。モデルの要約ではない */
 function sourcesBlock(sources: Sources): string {
   return sources.sources
-    .map((s) => `[${s.id}] ${s.publisher}「${s.title}」${s.url}\n  裏づけ: ${s.supports}\n  該当箇所: ${s.excerpt}`)
+    .map((s) => [
+      `[${s.id}] ${s.publisher}「${s.title}」${s.url}（確認日 ${s.accessed}）`,
+      ...s.quotes.map((q) => `  原文: 「${q}」`),
+    ].join("\n"))
     .join("\n");
 }
 
@@ -70,26 +61,11 @@ export function researchPrompt(plan: Plan, maxSearches: number) {
 ${planBlock(plan)}
 
 - 公的統計・規格・メーカー公式・一次発表を優先し、まとめ記事は補助にとどめる。
-- 主張ごとに、URL・発行元・裏づけとなる箇所を記録する。
-- 確認できなかったことは推測で埋めず、「確認できなかった点」として残す。
+- 事実・数値は、検索結果を引用して書く（引用は自動で出典として記録される）。引用できない事実は書かない。
+- 確認できなかったことは推測で埋めない。
 - 一般式と明示した仮定だけで成立する部分（計算例など）は検索不要。その旨を書く。
 
-最後に、集めた資料ごとに「URL／発行元／タイトル／裏づける主張／該当箇所」を箇条書きでまとめてください。`,
-  };
-}
-
-export function extractPrompt(researchNotes: string, searchResults: Array<{ url: string; title: string }>) {
-  return {
-    system: `${PERSONA}\n調査メモを出典一覧のデータに整える担当です。${UNTRUSTED}`,
-    prompt: `次の調査メモから出典一覧を作ってください。URL は「検索で実際に返った URL」に含まれるものだけを使い、それ以外の URL は載せないでください。
-
-<検索で実際に返ったURL>
-${searchResults.map((r) => `${r.url}  ${r.title}`).join("\n") || "（なし）"}
-</検索で実際に返ったURL>
-
-<調査メモ>
-${researchNotes}
-</調査メモ>`,
+最後に「## 確認できなかった点」という見出しを立て、一次資料で確認できなかったことを箇条書きにしてください。なければ「- なし」と書いてください。`,
   };
 }
 
@@ -112,11 +88,11 @@ ${sourcesBlock(sources) || "（出典なし。一般式と明示した仮定だ�
 </出典>
 
 一次資料で確認できなかった点:
-${sources.open_questions.map((q) => `- ${q}`).join("\n") || "- なし"}
+${sources.openQuestions.map((q) => `- ${q}`).join("\n") || "- なし"}
 
 書き方:
 - 1行目は「# タイトル」。見出しは承認済みの見出しを使い、順番を変えない。見出しに手打ちの連番を付けない。
-- 出典で裏づけた数値・仕様・比較には、その文の末尾に [S1] のように出典IDを付ける。出典のない数値は書かない。
+- 出典で裏づけた数値・仕様・比較には、その文の末尾に [S1] のように出典IDを付ける。根拠は各出典の「原文」に書かれている範囲に限る。原文にない数値は書かない。
 - 仮定の計算例は「仮定」と明記し、読者が自分の数字に置き換えられるようにする。
 - 確認できなかった点は本文で断定しない。
 - 記事本文だけを出力し、前置きや後書きは書かない。`,
@@ -130,6 +106,7 @@ export function reviewPrompt(
   knowledge: KnowledgeEntry[],
   article: string,
   lint: LintFinding[],
+  grounding: GroundingFinding[],
   round: number,
 ) {
   return {
@@ -152,12 +129,16 @@ ${sourcesBlock(sources) || "（出典なし）"}
 ${formatFindings(lint)}
 </禁止表現の機械チェック結果>
 
+<出典の機械チェック結果>
+${formatGrounding(grounding)}
+</出典の機械チェック結果>
+
 <下書き>
 ${article}
 </下書き>
 
 点検すること:
-1. 主張と出典の対応。[S数字] の出典が実際にその主張を裏づけているか。出典のない数値・仕様・比較がないか。
+1. 主張と出典の対応。[S数字] の主張が、その出典の「原文」に実際に書かれているか（原文は API が返した引用で、要約ではない）。原文にない数値・仕様・比較、出典のない数値がないか。
 2. 計算の検算（端数処理・単位の一貫性）。名刺数と商談数のような指標の混同がないか。
 3. 事実・著者の意見・仮定の区別。仮定や一般論が実績・体験談として書かれていないか。承認済みナレッジにない著者の経験がないか。
 4. 禁止表現（機械チェック結果を含む）と、不自然な日本語。
