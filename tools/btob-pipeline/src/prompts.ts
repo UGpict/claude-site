@@ -15,7 +15,10 @@ export const ReviewSchema = z.object({
     fix: z.string().describe("どう直したか、または直し方"),
   })),
   questions: z.array(z.string()).describe("著者に確認したいこと。結論に影響する順に最大3件"),
-  revised_article: z.string().nullable().describe("verdict=fix のときだけ、修正後の記事全文。それ以外は null"),
+  edits: z.array(z.object({
+    find: z.string().describe("下書きから一字一句そのまま写した、置き換える部分。下書きの中で1か所だけに一致する長さにする"),
+    replace: z.string().describe("置き換え後の文。削除するときは空文字"),
+  })).describe("verdict=fix のときだけ、修正箇所を先頭から順に。それ以外は空配列"),
 });
 export type Review = z.infer<typeof ReviewSchema>;
 
@@ -146,7 +149,10 @@ ${article}
 
 判定:
 - pass: そのまま朝の確認に回せる。
-- fix: 直せる問題がある。問題箇所だけを直した記事全文を revised_article に入れる。問題のない段落は書き換えない。
+- fix: 直せる問題がある。記事全文は返さず、修正箇所だけを edits に入れる。
+  - find は下書きから一字一句そのまま写す（空白・記号・改行も同じに）。下書きの中で1か所だけに一致する長さにする。短すぎて複数か所に一致すると適用されない。
+  - edits は先頭から順に適用される。前の修正で変わった文を、後の find に使わない。
+  - 問題のない段落は書き換えない。
 - hold: 出典の欠落、架空の実績、重要な条件の改変など、資料や著者の回答がないと直せない問題がある。
 
 確認したいことは、結論に最も影響するものから最大3件。`,

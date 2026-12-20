@@ -35,7 +35,8 @@ export const EST_INPUT_TOKENS_PER_SEARCH = 10_000;
 
 export const DEFAULTS = {
   /** 1本あたりの目標（article-pipeline.md §5）。超えたら run.json と確認メモに記録する */
-  targetUsd: 0.5,
+  // 2026-12-21 オーナー決定で $0.50 → $0.60（試作2本目の改修後が $0.606。残りを削ると出典数か検証回数が減るため）
+  targetUsd: 0.6,
   /**
    * 「使用済み＋次の呼び出しの最悪値（出力が max_tokens いっぱい）」がこれを超えるなら呼ばない。
    * 最悪値で見るため目標より高く置く。レビュー1回の最悪値は約 $0.75

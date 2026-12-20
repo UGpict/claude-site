@@ -14,6 +14,7 @@ import { lintJa, formatFindings, type LintFinding } from "./lint-ja.ts";
 import { runStage, type StageOptions, type StageResult } from "./llm.ts";
 import { notifyFailure } from "./notify.ts";
 import { assertGeneratable, type Plan } from "./plan.ts";
+import { applyEdits, type FailedEdit } from "./edits.ts";
 import { researchPrompt, reviewPrompt, writePrompt, ReviewSchema, type Review } from "./prompts.ts";
 import { TransientError, withRetry } from "./retry.ts";
 
@@ -198,6 +199,7 @@ export async function runPipeline(
     const reviews: Review[] = [];
     let unverifiedFix = false;
     let stoppedByBudget = false;
+    const failedEdits: (FailedEdit & { round: number })[] = [];
     for (let round = 1; round <= opts.maxReviewRounds; round++) {
       record.stage = `review-${round}`;
       log(`レビュー ${round} 回目…`);
@@ -224,13 +226,15 @@ export async function runPipeline(
       const review = ReviewSchema.parse(res.parsed);
       reviews.push(review);
       if (review.verdict !== "fix") break;
-      if (!review.revised_article) {
-        // 修正版が返らなければ直せていないので、人に戻す
+      const result = applyEdits(article, review.edits);
+      failedEdits.push(...result.failed.map((f) => ({ ...f, round })));
+      if (result.applied.length === 0) {
+        // 1件も当てられなければ直せていないので、人に戻す
         review.verdict = "hold";
-        review.summary += "（修正版が返らなかったため保留）";
+        review.summary += "（修正箇所を本文に当てられなかったため保留）";
         break;
       }
-      article = review.revised_article;
+      article = result.text;
       unverifiedFix = true;
     }
     if (reviews.at(-1)?.verdict !== "fix") unverifiedFix = false;
@@ -246,7 +250,7 @@ export async function runPipeline(
     };
     record.status = decideStatus(last, unverifiedFix, checks);
     record.totalUsd = ledger.spentUsd;
-    await write("review.md", morningMemo({ plan, record, reviews, checks, sources, knowledge, unverifiedFix, stoppedByBudget }));
+    await write("review.md", morningMemo({ plan, record, reviews, checks, sources, knowledge, unverifiedFix, stoppedByBudget, failedEdits }));
     return { dir, status: record.status };
   } catch (err) {
     record.error = err instanceof Error ? err.message : String(err);
@@ -292,6 +296,12 @@ const STATUS_LABEL: Record<RunStatus, string> = {
   failed: "失敗",
 };
 
+const EDIT_FAIL_LABEL: Record<FailedEdit["reason"], string> = {
+  not_found: "該当なし",
+  ambiguous: "複数か所に一致",
+  empty_find: "置き換え前が空",
+};
+
 function morningMemo(m: {
   plan: Plan;
   record: RunRecord;
@@ -301,6 +311,7 @@ function morningMemo(m: {
   knowledge: KnowledgeEntry[];
   unverifiedFix: boolean;
   stoppedByBudget: boolean;
+  failedEdits: (FailedEdit & { round: number })[];
 }): string {
   const { plan, record, reviews, checks, sources, knowledge } = m;
   const last = reviews.at(-1);
@@ -324,6 +335,14 @@ function morningMemo(m: {
       `### レビュー ${i + 1} 回目（${r.verdict}）`,
       ...(r.issues.length ? r.issues.map((x) => `- [${x.severity}] ${x.heading}：${x.problem} → ${x.fix}`) : ["- 指摘なし"]),
     ]),
+    ...(m.failedEdits.length
+      ? [
+          "",
+          "## 本文に当てられなかった修正",
+          "レビューが示した置き換え前の文が本文に1か所だけ見つからず、適用していません。必要なら手で直してください。",
+          ...m.failedEdits.map((f) => `- ${f.round}回目（${EDIT_FAIL_LABEL[f.reason]}）「${f.find}」→「${f.replace}」`),
+        ]
+      : []),
     "",
     "## 機械チェック（最終版）",
     formatFindings(checks.lint),

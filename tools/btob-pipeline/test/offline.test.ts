@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { BudgetExceededError, Ledger, usdOf } from "../src/cost.ts";
 import { loadApprovedKnowledge, missingKnowledge, parseKnowledgeFile } from "../src/knowledge.ts";
 import { lintJa } from "../src/lint-ja.ts";
+import { applyEdits } from "../src/edits.ts";
 import { decideStatus, previousStatus, type FinalChecks } from "../src/pipeline.ts";
 import { assertGeneratable, loadPlan } from "../src/plan.ts";
 
@@ -110,7 +111,7 @@ test("企画：plans/ の YAML は形式どおりに読め、構成承認前は�
 });
 
 test("状態：保留・未検証の修正・禁止表現や出典IDの誤りを区別する", () => {
-  const base = { summary: "", issues: [], questions: [], revised_article: null };
+  const base = { summary: "", issues: [], questions: [], edits: [] };
   const clean: FinalChecks = { lint: [], grounding: [], numbers: { added: [], removed: [] } };
   const err = [{ rule: "x", severity: "error" as const, line: 1, text: "" }];
   assert.equal(decideStatus({ ...base, verdict: "hold" }, false, clean), "hold");
@@ -118,4 +119,19 @@ test("状態：保留・未検証の修正・禁止表現や出典IDの誤りを
   assert.equal(decideStatus({ ...base, verdict: "fix" }, true, clean), "needs_attention");
   assert.equal(decideStatus({ ...base, verdict: "pass" }, false, { ...clean, lint: err }), "needs_attention");
   assert.equal(decideStatus({ ...base, verdict: "pass" }, false, { ...clean, grounding: err }), "needs_attention");
+});
+
+test("修正の適用：1か所だけ一致するものを順に当て、0か所・複数・空は当てない", () => {
+  const article = "見出しA\n本文は良い。本文は良い。\n価格は$5です。\n";
+  const { text, applied, failed } = applyEdits(article, [
+    { find: "見出しA", replace: "見出しB" },
+    { find: "見出しB\n", replace: "見出しC\n" }, // 前の修正の結果にも当たる（順に適用）
+    { find: "本文は良い。", replace: "x" }, // 2か所に一致
+    { find: "存在しない文", replace: "y" },
+    { find: "", replace: "z" },
+    { find: "$5", replace: "$$&6" }, // 置換パターンとして解釈しない
+  ]);
+  assert.equal(text, "見出しC\n本文は良い。本文は良い。\n価格は$$&6です。\n");
+  assert.equal(applied.length, 3);
+  assert.deepEqual(failed.map((f) => f.reason), ["ambiguous", "not_found", "empty_find"]);
 });
