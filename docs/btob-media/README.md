@@ -271,7 +271,7 @@ HERO直下では、数値で裏付けられる強みを3つに絞る。この企
 
 ## 夜間制作と朝の確認（設計案）
 
-[記事生成システム草案 v0.1](article-pipeline.md) に、朝の確認例、費用試算、公開条件、3本の試作手順をまとめた。
+[記事生成システム草案 v0.1](article-pipeline.md) に、朝の確認例、費用試算、公開条件、3本の試作手順をまとめた。AIライターが本文で守る編集方針（人格・構成・文体・引用・ナレッジ使用・品質基準）は [AIライターの編集方針](editorial-guideline.md) にまとめた。
 
 | 段階 | 処理 | 次に進める条件 |
 |---|---|---|
@@ -287,7 +287,7 @@ HERO直下では、数値で裏付けられる強みを3つに絞る。この企
 
 ### 日本語校正
 
-候補は [humanizer-japanese](https://github.com/matsuikentaro1/humanizer-japanese) と [humanizer-ja](https://github.com/cotapon/humanizer-ja)。採用前にライセンスと実際の修正差分を確認する。本人が直した文章から編集ルールを提案し、承認後に反映する。
+日本語Humanizerを導入する方針（[編集方針 第3節](editorial-guideline.md)）。候補は [humanizer-japanese](https://github.com/matsuikentaro1/humanizer-japanese) と [humanizer-ja](https://github.com/cotapon/humanizer-ja)。採用前にライセンスと実際の修正差分を確認する。本人が直した文章から編集ルールを提案し、承認後に反映する。
 
 ## ナレッジベース（設計案）
 
