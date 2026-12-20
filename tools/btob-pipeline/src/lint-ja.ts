@@ -17,7 +17,8 @@ export type LintFinding = {
 type LineRule = { rule: string; severity: LintFinding["severity"]; pattern: RegExp };
 
 const LINE_RULES: LineRule[] = [
-  { rule: "ダッシュ締め（——）", severity: "error", pattern: /——|―/ },
+  // 1本の「—」も同じ癖として拾う（日本語の本文で em dash を使う場面はほぼない）
+  { rule: "ダッシュ締め（——）", severity: "error", pattern: /[—―]/ },
   { rule: "言い切り強調（それだけです／これだけです）", severity: "error", pattern: /(それ|これ)だけ(です|でした|なんです)。?/ },
   { rule: "指示語オチ", severity: "warning", pattern: /(それ|これ|そんな)(が|こそ).{0,24}(正体|本質|役割分担|理由|答え)(です|でした|になります)。/ },
   { rule: "N個予告", severity: "warning", pattern: /(これから|以下で|ここでは)?[0-9０-９一二三四五六七八九十]+(個|つ)(のポイント|の方法|のコツ)?を?(挙げ|紹介し|見てい)きます|(実際に)?効いたのはこの[0-9０-９一二三四五六七八九十]+つ/ },

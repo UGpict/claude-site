@@ -14,7 +14,7 @@ BtoBメディアの記事下書きを作る手動実行のCLI。設計は [artic
 | 出典の整理 | なし（`src/grounding.ts`） | `sources.json`。API の引用（`cited_text`）から機械的に作る。検索で返っていない URL は除外。検索が空なら止める |
 | 執筆 | Claude Sonnet 5 | `draft.md` |
 | 禁止表現・出典の機械チェック | なし（`src/lint-ja.ts`、`src/grounding.ts`） | 結果をレビューに渡す。出典一覧にない `[S#]` はエラー、出典のない数値は警告 |
-| レビュー・自動修正（最大2回） | Claude Opus 5.5（effort high、拒否時はサーバー側フォールバック） | `article.md` |
+| レビュー・自動修正（最大2回） | Claude Opus 5.5（effort medium、拒否時はサーバー側フォールバック） | `article.md` |
 | 朝の確認メモ | なし | `review.md`、実行記録 `run.json` |
 
 ## 準備
@@ -47,7 +47,7 @@ npm run typecheck
 
 ## 失敗時の扱い
 
-- 一時的なエラー（接続失敗、408/409/429/5xx、検索の `unavailable`/`too_many_requests`）は、ジッター付きの指数バックオフ（基準2秒・上限60秒、`retry-after` があれば従う）で2回まで再試行する。SDK 側の自動再試行は切っている。
+- 一時的なエラー（接続失敗、408/409/429/5xx、検索の `unavailable`/`too_many_requests`）は、ジッター付きの指数バックオフ（基準2秒・上限60秒。`retry-after` があればそれより短く待たないが、60秒を超える指定は60秒で打ち切る）で2回まで再試行する。SDK 側の自動再試行は切っている。
 - 400/401/403/404 などは再試行しない。
 - 再試行しても駄目なら、実行フォルダに `NOTICE.md` を書いて処理を止める。環境変数 `BTOB_NOTIFY_WEBHOOK` に URL があれば同じ内容を POST する（Slack・Discord の形式どちらにも対応）。
 

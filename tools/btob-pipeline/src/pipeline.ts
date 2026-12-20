@@ -261,8 +261,12 @@ export async function runPipeline(
   } finally {
     record.totalUsd = ledger.spentUsd;
     record.finishedAt = new Date().toISOString();
-    await write("run.json", JSON.stringify(record, null, 2));
-    await release();
+    // run.json が書けなくてもロックは必ず外す（残ると以後の実行がすべて止まる）
+    try {
+      await write("run.json", JSON.stringify(record, null, 2));
+    } finally {
+      await release();
+    }
   }
 }
 

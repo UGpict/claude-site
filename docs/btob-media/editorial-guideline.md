@@ -96,7 +96,7 @@ BtoBメディア固有の追加ルール。
 | レビュー | Claude Opus 5.5（`claude-opus-5-5`、高機能） | 計算・出典・仮定の実績化の検出。1Mコンテキストで長い記事と出典をまとめて読める。$4入力/$20出力（Opus 4.8より安い後継）。思考はオフにできず effort の既定が medium のため、effort を明示する |
 | 日本語チェック | Humanizer（ライブラリ、MIT） | ルールベースでLLM課金なし。拾えない癖はレビューエージェントが補う |
 
-調査工程はClaudeのサーバーサイドWeb検索ツール（`web_search_20260318`。Sonnet 5・Opus 5.5の両方で利用可、1,000回 $10）に移す。Claude料金・2モデル構成での費用は [article-pipeline §5](article-pipeline.md) で再計算済み（標準で1本約$0.53、予算案の1本$0.50をわずかに超えるため対策候補を併記）。
+調査工程はClaudeのサーバーサイドWeb検索ツール（`web_search_20250305`、1,000回 $10）に移した。新しい `web_search_20260318` は検索をコード実行の中で行うため、引用（`cited_text`）が本文に付かず出典を機械的に作れない。試作の初回で出典が0件になったため基本版に戻した（`tools/btob-pipeline/src/llm.ts`）。Claude料金・2モデル構成での費用は [article-pipeline §5](article-pipeline.md) で再計算済み（標準で1本約$0.53、予算案の1本$0.50をわずかに超えるため対策候補を併記）。
 
 各段階の合否・実行条件は [article-pipeline](article-pipeline.md) の工程表に対応させる。
 
@@ -147,7 +147,7 @@ BtoBメディア固有の追加ルール。
 
 ## 未決
 
-1. 費用の調整。作成＝Claude Sonnet 5、レビュー＝Claude Opus 5.5、調査＝ClaudeのWeb検索ツール。標準想定（1本 $0.532）が予算案の1本 $0.50をわずかに超えるため、試作の実測で超過を確かめてから、キャッシュ・Batch・本数で調整するかを決める（[article-pipeline §5](article-pipeline.md)）。レビューの effort（high／medium）も試作で決める。調査工程をOpenAIのResponses APIからClaudeへ移す改修も必要。
+1. 費用の調整。作成＝Claude Sonnet 5、レビュー＝Claude Opus 5.5、調査＝ClaudeのWeb検索ツール。標準想定（1本 $0.532）が予算案の1本 $0.50をわずかに超えるため、試作の実測で超過を確かめてから、キャッシュ・Batch・本数で調整するかを決める（[article-pipeline §5](article-pipeline.md)）。レビューの effort は、試作1回目（high）で1本 $0.788・うちレビュー $0.55 だったため medium に下げた（2026-12-21）。精度は次の試作で high の結果と比べる。調査工程をOpenAIのResponses APIからClaudeへ移す改修も必要。
 2. 内部リンクの1記事あたり本数上限と、自動選定結果を本人が最終確認する範囲。
 
 ## 決定履歴

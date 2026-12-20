@@ -45,5 +45,6 @@ export const DEFAULTS = {
   /** 自動修正は最大2回（article-pipeline.md §4） */
   maxReviewRounds: 2,
   maxTokens: { research: 16_000, write: 24_000, review: 32_000 },
-  effort: { research: "medium", write: "medium", review: "high" },
+  /** レビューは high だと試作1回目で $0.55（全体の約7割）かかったため medium に下げた（2026-12-21） */
+  effort: { research: "medium", write: "medium", review: "medium" },
 } as const;
