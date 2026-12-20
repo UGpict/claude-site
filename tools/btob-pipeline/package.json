@@ -1,0 +1,25 @@
+{
+  "name": "btob-pipeline",
+  "private": true,
+  "type": "module",
+  "description": "BtoBメディアの記事下書きを生成する試作CLI（サイトのビルドとは独立）",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "generate": "node src/cli.ts",
+    "dry-run": "node src/cli.ts --dry-run",
+    "lint:ja": "node src/lint-ja.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
+    "yaml": "2.8.1",
+    "zod": "4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.15",
+    "typescript": "5.9.3"
+  }
+}

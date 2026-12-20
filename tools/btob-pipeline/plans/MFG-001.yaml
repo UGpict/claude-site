@@ -1,0 +1,18 @@
+# 試作1本目（article-pipeline.md §6）。構成を承認したら status を approved_outline に変える
+id: MFG-001
+version: 1
+status: outlined
+priority: 1
+role: parent
+reader: 展示会の予算を任された製造業の営業担当者
+query: 展示会 損益分岐点
+goal: 出展費を回収するための商談数を自社の数字で計算できる
+outline:
+  - 出展費に含める項目
+  - 受注1件の粗利と必要受注数
+  - 商談成約率を変えた場合の試算
+  - 実績がない場合に残る不確実性
+knowledge_required: false
+cta: 自社の数字で再計算する
+max_searches: 6
+notes: 一般式と明示した仮定だけで作る。名刺数と商談数を混同しない。端数処理を明記する。
