@@ -63,9 +63,11 @@ export class Ledger {
   }
 
   /** 呼び出し前に、使用済み＋入力見積もり＋出力上限＋検索上限が上限内か確かめる */
-  assertCanAfford(c: { stage: string; model: string; estInputTokens: number; maxOutputTokens: number; maxSearches: number }): void {
-    const p = priceOf(c.model);
-    const worst = (c.estInputTokens * p.input + c.maxOutputTokens * p.output) / 1e6 + c.maxSearches * WEB_SEARCH_USD_PER_CALL;
+  assertCanAfford(c: { stage: string; model: string; estInputTokens: number; maxOutputTokens: number; maxSearches: number; fallbackModels?: string[] }): void {
+    const worst = Math.max(...[c.model, ...(c.fallbackModels ?? [])].map((model) => {
+      const p = priceOf(model);
+      return (c.estInputTokens * p.input + c.maxOutputTokens * p.output) / 1e6;
+    })) + c.maxSearches * WEB_SEARCH_USD_PER_CALL;
     const total = this.spentUsd + worst;
     if (total > this.hardCapUsd) {
       throw new BudgetExceededError(

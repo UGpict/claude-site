@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { EST_INPUT_TOKENS_PER_SEARCH } from "./config.ts";
-import type { Ledger } from "./cost.ts";
+import { BudgetExceededError, type Ledger } from "./cost.ts";
 import { collectCitations, collectSearchOutcome, type Citation, type SearchOutcome } from "./grounding.ts";
 import { DEFAULT_RETRY, withRetry, type RetryDeps, type RetryPolicy } from "./retry.ts";
 
@@ -56,13 +56,15 @@ export async function runStage(client: Anthropic, ledger: Ledger, req: StageRequ
   const policy = opts.retry ?? DEFAULT_RETRY;
   const maxSearches = req.maxSearches ?? 0;
   const tools = searchTool(maxSearches);
+  const fallbackModels = req.serverFallback ? ["claude-opus-5"] : [];
+  let remaining = maxSearches;
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: req.prompt }];
   const betas = req.serverFallback ? ["server-side-fallback-2026-07-01"] : undefined;
 
   const counted = await withRetry(`${req.stage}（トークン見積もり）`,
     () => client.beta.messages.countTokens({ model: req.model, system: req.system, messages, tools, betas }),
     policy, opts.retryDeps);
-  let estInput = counted.input_tokens + maxSearches * EST_INPUT_TOKENS_PER_SEARCH;
+  let estInput = counted.input_tokens;
 
   let final: (Anthropic.Beta.BetaMessage & { parsed_output?: unknown }) | undefined;
   const search: SearchOutcome = { results: [], errors: [] };
@@ -74,9 +76,10 @@ export async function runStage(client: Anthropic, ledger: Ledger, req: StageRequ
     ledger.assertCanAfford({
       stage: req.stage,
       model: req.model,
-      estInputTokens: estInput,
+      estInputTokens: estInput + remaining * EST_INPUT_TOKENS_PER_SEARCH,
+      fallbackModels,
       maxOutputTokens: req.maxTokens,
-      maxSearches: resume === 0 ? maxSearches : 0,
+      maxSearches: remaining,
     });
     // 失敗した呼び出しは応答が完成していないので、費用は成功した回だけを計上する
     const msg = await withRetry(req.stage, () =>
@@ -85,9 +88,9 @@ export async function runStage(client: Anthropic, ledger: Ledger, req: StageRequ
         max_tokens: req.maxTokens,
         system: req.system,
         messages,
-        tools,
+        tools: searchTool(remaining),
         betas,
-        ...(req.serverFallback ? { fallbacks: "default" as const } : {}),
+        ...(req.serverFallback ? { fallbacks: fallbackModels.map((model) => ({ model })) } : {}),
         output_config: { effort: req.effort, ...(req.format ? { format: req.format } : {}) },
       }).finalMessage(), policy, opts.retryDeps);
     fallback ||= msg.content.some((b) => b.type === "fallback");
@@ -99,6 +102,10 @@ export async function runStage(client: Anthropic, ledger: Ledger, req: StageRequ
       stopReason: msg.stop_reason,
       usage: msg.usage,
     });
+    if (ledger.spentUsd > ledger.hardCapUsd) {
+      throw new BudgetExceededError("応答の実費が見積上限を超えたため、後続の処理を停止します");
+    }
+    remaining = Math.max(0, remaining - (msg.usage.server_tool_use?.web_search_requests ?? 0));
     raw.push(msg.content);
     collectSearchOutcome(msg.content, search);
     collectCitations(msg.content, citations);

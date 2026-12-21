@@ -77,7 +77,8 @@ test("ナレッジ：approved・reusable・approved_at ありの最新版だけ�
   await fs.writeFile(path.join(dir, "K1-v2.md"), doc("K1", 2, "approved", "reusable", "2026-12-10", "新しい"));
   await fs.writeFile(path.join(dir, "K2.md"), doc("K2", 1, "approved", "this_article", "2026-12-10", "再利用不可"));
   await fs.writeFile(path.join(dir, "K3.md"), doc("K3", 1, "approved", "reusable", null, "日付なし"));
-  const entries = await loadApprovedKnowledge({ ids: [], tags: [] }, dir);
+  assert.deepEqual(await loadApprovedKnowledge({ ids: [], tags: [] }, dir), []);
+  const entries = await loadApprovedKnowledge({ ids: [], tags: ["展示会"] }, dir);
   assert.deepEqual(entries.map((e) => [e.id, e.version, e.body]), [["K1", 2, "新しい"]]);
   assert.deepEqual(await loadApprovedKnowledge({ ids: [], tags: ["別タグ"] }, dir), []);
   assert.deepEqual(await loadApprovedKnowledge({ ids: [], tags: [] }, path.join(dir, "none")), []);

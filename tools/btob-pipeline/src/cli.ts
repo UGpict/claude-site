@@ -3,7 +3,8 @@ import { parseArgs } from "node:util";
 import { DEFAULTS, EDITORIAL_GUIDELINE, MODELS } from "./config.ts";
 import { BudgetExceededError } from "./cost.ts";
 import { loadApprovedKnowledge, missingKnowledge } from "./knowledge.ts";
-import { runPipeline } from "./pipeline.ts";
+import { notifyFailure } from "./notify.ts";
+import { runPipeline, exitCode } from "./pipeline.ts";
 import { loadPlan } from "./plan.ts";
 import { researchPrompt } from "./prompts.ts";
 
@@ -42,7 +43,13 @@ async function main(): Promise<number> {
     return values.help ? 0 : 2;
   }
 
-  const { plan, file } = await loadPlan(target);
+  const { plan, file } = await loadPlan(target).catch(async (err) => {
+    if (!values["dry-run"]) {
+      await notifyFailure({ planId: target, stage: "loadPlan", spentUsd: 0,
+        message: "企画を読み込めません。ファイルの場所と形式を確認してください。" });
+    }
+    throw err;
+  });
   const hardCapUsd = positiveNumber("hard-cap", values["hard-cap"], DEFAULTS.hardCapUsd);
   const targetUsd = positiveNumber("target", values.target, DEFAULTS.targetUsd);
   const maxReviewRounds = positiveNumber("review-rounds", values["review-rounds"], DEFAULTS.maxReviewRounds);
@@ -73,7 +80,7 @@ async function main(): Promise<number> {
   const { dir, status } = await runPipeline(plan, { hardCapUsd, targetUsd, maxReviewRounds, force: values.force }, (m) =>
     console.log(`[${((Date.now() - started) / 1000).toFixed(0)}s] ${m}`));
   console.log(`\n完了: ${status}\n確認メモ: ${dir}\\review.md`);
-  return 0;
+  return exitCode(status);
 }
 
 main().then(

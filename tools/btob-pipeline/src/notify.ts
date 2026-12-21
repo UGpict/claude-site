@@ -3,7 +3,7 @@ import path from "node:path";
 
 export type Failure = {
   planId: string;
-  planVersion: number;
+  planVersion?: number;
   stage: string;
   message: string;
   runDir?: string;
@@ -12,14 +12,14 @@ export type Failure = {
 
 export function noticeText(f: Failure): string {
   return [
-    `# 生成を停止しました｜${f.planId} v${f.planVersion}`,
+    `# 生成を停止しました｜${f.planId}${f.planVersion ? ` v${f.planVersion}` : ""}`,
     "",
     `- 工程：${f.stage}`,
     `- 理由：${f.message}`,
     `- ここまでの費用：$${f.spentUsd.toFixed(4)}`,
     f.runDir ? `- 実行フォルダ：${f.runDir}` : "",
     "",
-    "一時的な失敗は2回まで再試行済み。原因を直してから、同じコマンドで再実行してください（失敗した回は再実行を妨げません）。",
+    "工程と理由を確認し、必要に応じて再実行してください。",
   ].filter((l) => l !== "").join("\n") + "\n";
 }
 

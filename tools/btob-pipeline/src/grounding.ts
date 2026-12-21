@@ -79,7 +79,7 @@ export function buildSources(citations: Citation[], outcome: SearchOutcome, rese
   const returned = new Set(outcome.results.map((r) => r.url));
   const byUrl = new Map<string, Source>();
   for (const c of citations) {
-    if (!returned.has(c.url)) continue;
+    if (!returned.has(c.url) || !c.citedText.trim()) continue;
     let s = byUrl.get(c.url);
     if (!s) {
       s = { id: `S${byUrl.size + 1}`, url: c.url, title: c.title, publisher: hostOf(c.url), accessed, quotes: [], claims: [] };
@@ -118,35 +118,23 @@ export type GroundingFinding = { rule: string; severity: "error" | "warning"; li
 const MARKER = /\[S(\d+)\]/g;
 /** 単位つきの数値（190万円、3.8件、10%、2026年 など） */
 const NUMBER_WITH_UNIT = /\d[\d,.]*\s*(万|億|千)?\s*(円|%|％|件|社|人|名|年|か月|ヶ月|倍|日|時間|枚|回|小間)/;
-/** 段落がこの語を含めば、仮定の計算例として出典なしを許す */
-const ASSUMPTION = /仮定|仮に|例えば|たとえば|と置く|とする|とすると|試算|説明用|自社の/;
+/** 仮定は同じ文だけに適用し、隣の実績値に波及させない。 */
+const ASSUMPTION = /仮定|仮に|と置く|とする(?:と|[。、]|$)|試算|説明用/;
+export function hasArticleBody(markdown: string): boolean {
+  const body = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+  return bodyLines(body).some(({ text }) =>
+    !/^\s*(?:#{1,6}(?:\s|$)|\|)/.test(text) && /\p{L}/u.test(text.replace(MARKER, "")));
+}
 
-type BodyLine = { no: number; text: string; para: string };
-
-/** コードブロック外の空でない行を、所属する段落（空行区切り）の全文つきで返す */
-function bodyLines(markdown: string): BodyLine[] {
-  const out: BodyLine[] = [];
-  let paragraph: Array<{ no: number; text: string }> = [];
-  const flush = () => {
-    const para = paragraph.map((l) => l.text).join("\n");
-    for (const l of paragraph) out.push({ ...l, para });
-    paragraph = [];
-  };
+function bodyLines(markdown: string) {
   let inFence = false;
-  markdown.split(/\r?\n/).forEach((text, i) => {
-    if (/^\s*(```|~~~)/.test(text)) {
+  return markdown.split(/\r?\n/).flatMap((text, i) => {
+    if (/^\s*(?:```|~~~)/.test(text)) {
       inFence = !inFence;
-      flush();
-      return;
+      return [];
     }
-    if (inFence || text.trim() === "") {
-      flush();
-      return;
-    }
-    paragraph.push({ no: i + 1, text });
+    return inFence || !text.trim() ? [] : [{ no: i + 1, text }];
   });
-  flush();
-  return out;
 }
 
 const HAS_MARKER = /\[S\d+\]/;
@@ -154,7 +142,7 @@ const HAS_MARKER = /\[S\d+\]/;
 export function checkGrounding(article: string, sourceIds: string[]): GroundingFinding[] {
   const known = new Set(sourceIds);
   const findings: GroundingFinding[] = [];
-  for (const { no, text, para } of bodyLines(article)) {
+  for (const { no, text } of bodyLines(article)) {
     for (const m of text.matchAll(MARKER)) {
       if (!known.has(`S${m[1]}`)) {
         findings.push({ rule: "出典一覧にない出典ID", severity: "error", line: no, text: text.trim() });
@@ -163,7 +151,8 @@ export function checkGrounding(article: string, sourceIds: string[]): GroundingF
     const isHeading = /^#{1,6}\s/.test(text);
     // 表は仮定の計算表が多いため対象外にし、レビューの目視に任せる
     const isTable = text.trim().startsWith("|");
-    if (!isHeading && !isTable && NUMBER_WITH_UNIT.test(text) && !HAS_MARKER.test(text) && !ASSUMPTION.test(para)) {
+    if (!isHeading && !isTable && text.split(/(?<=。)/).some((sentence) =>
+      NUMBER_WITH_UNIT.test(sentence) && !HAS_MARKER.test(sentence) && !ASSUMPTION.test(sentence))) {
       findings.push({ rule: "出典のない数値", severity: "warning", line: no, text: text.trim() });
     }
   }
@@ -172,27 +161,36 @@ export function checkGrounding(article: string, sourceIds: string[]): GroundingF
 
 const NUMBER_TOKEN = /\d[\d,.]*\s*(?:万|億|千)?\s*(?:円|%|％|件|社|人|名|年|か月|ヶ月|倍|日|時間|枚|回|小間)?/g;
 
-function numberTokens(markdown: string): Map<string, number> {
+function numberTokens(markdown: string, withContext = false): Map<string, number> {
   const counts = new Map<string, number>();
   for (const { text } of bodyLines(markdown)) {
-    if (/^#{1,6}\s/.test(text)) continue;
-    for (const m of text.replace(MARKER, "").matchAll(NUMBER_TOKEN)) {
+
+    const line = text.replace(MARKER, "");
+    for (const m of line.matchAll(NUMBER_TOKEN)) {
+      const prefix = line.slice(0, m.index).split(/[。、]/).at(-1)?.trim().slice(-24);
+      const suffix = line.slice(m.index + m[0].length).split(/[。、]/)[0]?.trim().slice(0, 12);
       const key = m[0].replace(/\s+/g, "").replace(/,/g, "");
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+      const label = withContext ? `${prefix}【${key}】${suffix}` : key;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
     }
   }
   return counts;
 }
 
 /** 初稿から最終版で増えた・消えた数値（設計書 §2：数値の変更は差分に出す） */
-export function numberDiff(draft: string, final: string): { added: string[]; removed: string[] } {
-  const a = numberTokens(draft);
-  const b = numberTokens(final);
+function diffCounts(a: Map<string, number>, b: Map<string, number>) {
   const added: string[] = [];
   const removed: string[] = [];
   for (const [k, n] of b) if (n > (a.get(k) ?? 0)) added.push(k);
   for (const [k, n] of a) if (n > (b.get(k) ?? 0)) removed.push(k);
   return { added: added.sort(), removed: removed.sort() };
+}
+
+export function numberDiff(draft: string, final: string) {
+  const diff = diffCounts(numberTokens(draft), numberTokens(final));
+  if (diff.added.length || diff.removed.length) return diff;
+  // 値が同じでも、対応する項目が変わった場合は前後の文言を表示する。
+  return diffCounts(numberTokens(draft, true), numberTokens(final, true));
 }
 
 export function formatGrounding(findings: GroundingFinding[]): string {

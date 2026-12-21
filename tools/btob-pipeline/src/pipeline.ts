@@ -6,7 +6,7 @@ import { z } from "zod";
 import { DEFAULTS, EDITORIAL_GUIDELINE, MODELS, OUT_DIR, REPO_ROOT } from "./config.ts";
 import { BudgetExceededError, Ledger } from "./cost.ts";
 import {
-  buildSources, checkGrounding, formatGrounding, jstDate, numberDiff, searchFailureKind,
+  buildSources, checkGrounding, formatGrounding, hasArticleBody, jstDate, numberDiff, searchFailureKind,
   type GroundingFinding, type Sources,
 } from "./grounding.ts";
 import { loadApprovedKnowledge, missingKnowledge, type KnowledgeEntry } from "./knowledge.ts";
@@ -105,23 +105,35 @@ async function acquireRunDir(plan: Plan, force: boolean): Promise<{ dir: string;
 
 export type PipelineDeps = { client?: Anthropic; stage?: StageOptions };
 
+export function exitCode(status: RunStatus): number {
+  return { ready_for_review: 0, needs_attention: 3, hold: 4, failed: 1 }[status];
+}
+
 export async function runPipeline(
   plan: Plan,
   opts: RunOptions,
   log: (msg: string) => void,
   deps: PipelineDeps = {},
 ): Promise<{ dir: string; status: RunStatus }> {
-  assertGeneratable(plan);
-  const knowledge = await loadApprovedKnowledge({ ids: plan.knowledge_ids, tags: plan.knowledge_tags });
-  const missing = missingKnowledge(plan, knowledge);
-  if (missing.length > 0) {
-    // 検索の前に止める（費用ゼロ）。著者の経験を推測で埋めない
-    throw new Error(`${plan.id} は承認済みナレッジが必要ですが、不足しています：${missing.join("、")}。knowledge/approved/ に承認済みの要約を置いてから実行してください。`);
-  }
-  const guideline = await fs.readFile(EDITORIAL_GUIDELINE, "utf8");
-  const styleGuide = await readOptional(STYLE_GUIDE);
+  const prepare = async () => {
+    assertGeneratable(plan);
+    const knowledge = await loadApprovedKnowledge({ ids: plan.knowledge_ids, tags: plan.knowledge_tags });
+    const missing = missingKnowledge(plan, knowledge);
+    if (missing.length > 0) {
+      // 検索の前に止める（費用ゼロ）。著者の経験を推測で埋めない
+      throw new Error(`${plan.id} は承認済みナレッジが必要ですが、不足しています：${missing.join("、")}。knowledge/approved/ に承認済みの要約を置いてから実行してください。`);
+    }
+    const guideline = await fs.readFile(EDITORIAL_GUIDELINE, "utf8");
+    const styleGuide = await readOptional(STYLE_GUIDE);
 
-  const { dir, release } = await acquireRunDir(plan, opts.force);
+    const { dir, release } = await acquireRunDir(plan, opts.force);
+    return { knowledge, guideline, styleGuide, dir, release };
+  };
+  const { knowledge, guideline, styleGuide, dir, release } = await prepare().catch(async (err) => {
+    await notifyFailure({ planId: plan.id, planVersion: plan.version, stage: "preflight",
+      message: err instanceof Error ? err.message : String(err), spentUsd: 0 });
+    throw err;
+  });
   const ledger = new Ledger({ hardCapUsd: opts.hardCapUsd, targetUsd: opts.targetUsd });
   const record: RunRecord = {
     planId: plan.id,
@@ -152,6 +164,13 @@ export async function runPipeline(
     const maxSearches = plan.max_searches ?? DEFAULTS.maxSearches;
 
     record.stage = "research";
+    const hold = async (reason: string) => {
+      await write("review.md", `# 保留｜${plan.id} v${plan.version}\n\n${reason}\n`);
+      record.status = "hold";
+      record.error = reason;
+      log(reason);
+      return { dir, status: record.status };
+    };
     let sources: Sources = { sources: [], openQuestions: [] };
     let researchText = "";
     if (maxSearches > 0) {
@@ -182,6 +201,9 @@ export async function runPipeline(
     }
     await write("research.md", researchText || "（検索なしの企画）");
     await write("sources.json", JSON.stringify(sources, null, 2));
+    if (maxSearches > 0 && !sources.sources.length) {
+      return await hold("検索結果と照合できた原文引用がありません。出典を確認してください。");
+    }
     const sourceIds = sources.sources.map((s) => s.id);
 
     record.stage = "write";
@@ -195,6 +217,7 @@ export async function runPipeline(
     }, stageOpts);
     await write("draft.md", draft.text);
 
+    if (!hasArticleBody(draft.text)) return await hold("初稿に本文がありません。");
     let article = draft.text;
     const reviews: Review[] = [];
     let unverifiedFix = false;
@@ -234,6 +257,7 @@ export async function runPipeline(
         review.summary += "（修正箇所を本文に当てられなかったため保留）";
         break;
       }
+      if (!hasArticleBody(result.text)) return await hold("変更後の本文が空になるため修正を中止しました。");
       article = result.text;
       unverifiedFix = true;
     }
@@ -253,6 +277,7 @@ export async function runPipeline(
     await write("review.md", morningMemo({ plan, record, reviews, checks, sources, knowledge, unverifiedFix, stoppedByBudget, failedEdits }));
     return { dir, status: record.status };
   } catch (err) {
+    record.status = "failed";
     record.error = err instanceof Error ? err.message : String(err);
     await notifyFailure({
       planId: plan.id,
@@ -283,8 +308,9 @@ export type FinalChecks = {
 
 export function decideStatus(last: Review, unverifiedFix: boolean, checks: FinalChecks): RunStatus {
   if (last.verdict === "hold") return "hold";
+  if (checks.numbers.added.length || checks.numbers.removed.length || checks.grounding.length) return "needs_attention";
   if (unverifiedFix) return "needs_attention";
-  if ([...checks.lint, ...checks.grounding].some((f) => f.severity === "error")) return "needs_attention";
+  if (checks.lint.some((f) => f.severity === "error")) return "needs_attention";
   if (last.issues.some((i) => i.severity === "critical")) return "needs_attention";
   return "ready_for_review";
 }

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import Anthropic from "@anthropic-ai/sdk";
-import { Ledger } from "../src/cost.ts";
+import { BudgetExceededError, Ledger } from "../src/cost.ts";
 import { runStage, StageError, type StageOptions } from "../src/llm.ts";
 import { RetryExhaustedError } from "../src/retry.ts";
 
@@ -116,4 +116,34 @@ test("上限を超えそうなら1回も呼ばない", async () => {
   const { client, sent } = fakeClient([]);
   await assert.rejects(runStage(client, new Ledger({ hardCapUsd: 0.001, targetUsd: 0.001 }), base), /上限/);
   assert.equal(sent.length, 0);
+});
+
+test("代替モデルの見積額が上限超過なら送信しない", async () => {
+  const { client, sent } = fakeClient([]);
+  const ledger = new Ledger({ hardCapUsd: 0.65, targetUsd: 0.6 });
+  await assert.rejects(runStage(client, ledger, {
+    ...base, model: "claude-opus-5-5", maxTokens: 32_000, serverFallback: true,
+  }), BudgetExceededError);
+  assert.equal(sent.length, 0);
+});
+
+test("検索再開時に残り1検索の入力と検索代を確保できなければ停止", async () => {
+  const { client, sent } = fakeClient([{
+    model: base.model, stop_reason: "pause_turn", content: [],
+    usage: { input_tokens: 20_000, output_tokens: 100, server_tool_use: { web_search_requests: 1 } },
+  }]);
+  const ledger = new Ledger({ hardCapUsd: 0.11, targetUsd: 0.1 });
+  await assert.rejects(runStage(client, ledger, { ...base, maxSearches: 2 }), BudgetExceededError);
+  assert.equal(sent.length, 1);
+  assert.equal(ledger.calls.length, 1);
+});
+
+test("実費超過時は最終応答の費用を記録して停止", async () => {
+  const { client } = fakeClient([{
+    model: base.model, stop_reason: "end_turn", content: [],
+    usage: { input_tokens: 100_000, output_tokens: 100 },
+  }]);
+  const ledger = new Ledger({ hardCapUsd: 0.1, targetUsd: 0.1 });
+  await assert.rejects(runStage(client, ledger, base), BudgetExceededError);
+  assert.ok(ledger.spentUsd > ledger.hardCapUsd);
 });

@@ -38,6 +38,7 @@ export type KnowledgeFilter = { ids: string[]; tags: string[] };
 
 /** 承認済みの各 id の最新版を返す。drafts は読まない */
 export async function loadApprovedKnowledge(filter: KnowledgeFilter, dir = KNOWLEDGE_APPROVED_DIR): Promise<KnowledgeEntry[]> {
+  if (!filter.ids.length && !filter.tags.length) return [];
   let names: string[];
   try {
     names = (await fs.readdir(dir)).filter((n) => n.endsWith(".md"));
@@ -55,7 +56,6 @@ export async function loadApprovedKnowledge(filter: KnowledgeFilter, dir = KNOWL
   }
   const all = [...latest.values()].sort((a, b) => a.id.localeCompare(b.id));
   if (filter.ids.length > 0) return all.filter((e) => filter.ids.includes(e.id));
-  if (filter.tags.length === 0) return all;
   return all.filter((e) => e.tags.some((t) => filter.tags.includes(t)));
 }
 
