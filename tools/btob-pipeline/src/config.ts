@@ -6,7 +6,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const PIPELINE_ROOT = path.resolve(here, "..");
 export const REPO_ROOT = path.resolve(PIPELINE_ROOT, "..", "..");
 export const PLANS_DIR = path.join(PIPELINE_ROOT, "plans");
-export const OUT_DIR = path.join(PIPELINE_ROOT, "out");
+/** 生成物の置き場所。BTOB_OUT_DIR はテストで本物の out/ を汚さないための差し替え */
+export const OUT_DIR = process.env.BTOB_OUT_DIR || path.join(PIPELINE_ROOT, "out");
 export const EDITORIAL_GUIDELINE = path.join(REPO_ROOT, "docs", "btob-media", "editorial-guideline.md");
 export const KNOWLEDGE_APPROVED_DIR = path.join(REPO_ROOT, "docs", "btob-media", "knowledge", "approved");
 
