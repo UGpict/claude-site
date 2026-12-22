@@ -13,7 +13,7 @@ BtoBメディアの記事下書きを作る手動実行のCLI。設計は [artic
 | 調査 | Claude Sonnet 5 ＋ Web検索（`web_search_20250305`） | `research.md`、生の応答 `raw-research.json` |
 | 出典の整理 | なし（`src/grounding.ts`） | `sources.json`。API の引用（`cited_text`）から機械的に作る。検索で返っていない URL は除外。検索が空なら止める |
 | 執筆 | Claude Sonnet 5 | `draft.md` |
-| 禁止表現・出典の機械チェック | なし（`src/lint-ja.ts`、`src/grounding.ts`） | 結果をレビューに渡す。出典一覧にない `[S#]` はエラー、出典のない数値は警告 |
+| 禁止表現・出典の機械チェック | なし（`src/lint-ja.ts`、`src/grounding.ts`） | 結果をレビューに渡す。出典一覧にない `[S#]` はエラー、出典のない数値は警告。ただし、出典つき・仮定・計算（÷×＝）の文で前に出た値の言い直しと、「1件あたり」のような単位の言い方は除く |
 | レビュー・自動修正（最大2回） | Claude Opus 5.5（effort medium、拒否時はサーバー側フォールバック） | `article.md` |
 | 朝の確認メモ | なし | `review.md`、実行記録 `run.json` |
 

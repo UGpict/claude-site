@@ -116,8 +116,6 @@ export function parseOpenQuestions(text: string): string[] {
 export type GroundingFinding = { rule: string; severity: "error" | "warning"; line: number; text: string };
 
 const MARKER = /\[S(\d+)\]/g;
-/** 単位つきの数値（190万円、3.8件、10%、2026年 など） */
-const NUMBER_WITH_UNIT = /\d[\d,.]*\s*(万|億|千)?\s*(円|%|％|件|社|人|名|年|か月|ヶ月|倍|日|時間|枚|回|小間)/;
 /** 仮定は同じ文だけに適用し、隣の実績値に波及させない。 */
 const ASSUMPTION = /仮定|仮に|と置く|とする(?:と|[。、]|$)|試算|説明用/;
 export function hasArticleBody(markdown: string): boolean {
@@ -138,10 +136,28 @@ function bodyLines(markdown: string) {
 }
 
 const HAS_MARKER = /\[S\d+\]/;
+/** 範囲（2.5〜5倍、20〜35%）は1つの値として扱う。後で同じ範囲を言い直したときに照合するため */
+const UNIT = "(?:万|億|千)?\\s*(?:円|%|％|件|社|人|名|年|か月|ヶ月|倍|日|時間|枚|回|小間)";
+const NUMBER_VALUE = new RegExp(`\\d[\\d,.]*(?:\\s*[〜～~]\\s*\\d[\\d,.]*)?\\s*${UNIT}`, "g");
+/** 「1件あたり」「1件とカウントする」は単位の言い方で、数量の主張ではない */
+const PER_UNIT = /^(?:あたり|当たり|ごと|毎|につき|単位|と(?:数え|カウント|みな))/;
+/** 式の文（÷・×・＝）は、前に出た値からの計算として扱う。検算はレビューに任せる */
+const CALCULATION = /[÷×＝]/;
 
+function normalizeValue(v: string): string {
+  return v.replace(/[\s,]/g, "").replace(/[～~]/g, "〜").replace(/％/g, "%");
+}
+
+/**
+ * 出典のない数値を warning にする。次の値は除く。
+ * - 出典つきの文・仮定の文・計算の文で、それより前に出た値（同じ値の言い直し）
+ * - 「1件あたり」のような単位の言い方
+ * 新しい値の主張は、前の文の出典や仮定を流用しない（同じ値でなければ拾う）。
+ */
 export function checkGrounding(article: string, sourceIds: string[]): GroundingFinding[] {
   const known = new Set(sourceIds);
   const findings: GroundingFinding[] = [];
+  const grounded = new Set<string>();
   for (const { no, text } of bodyLines(article)) {
     for (const m of text.matchAll(MARKER)) {
       if (!known.has(`S${m[1]}`)) {
@@ -151,10 +167,20 @@ export function checkGrounding(article: string, sourceIds: string[]): GroundingF
     const isHeading = /^#{1,6}\s/.test(text);
     // 表は仮定の計算表が多いため対象外にし、レビューの目視に任せる
     const isTable = text.trim().startsWith("|");
-    if (!isHeading && !isTable && text.split(/(?<=。)/).some((sentence) =>
-      NUMBER_WITH_UNIT.test(sentence) && !HAS_MARKER.test(sentence) && !ASSUMPTION.test(sentence))) {
-      findings.push({ rule: "出典のない数値", severity: "warning", line: no, text: text.trim() });
+    if (isHeading || isTable) continue;
+    let flagged = false;
+    for (const sentence of text.split(/(?<=。)/)) {
+      const values = [...sentence.matchAll(NUMBER_VALUE)]
+        .filter((m) => !(/^1\D/.test(m[0]) && PER_UNIT.test(sentence.slice(m.index + m[0].length))))
+        .map((m) => normalizeValue(m[0]));
+      if (values.length === 0) continue;
+      if (HAS_MARKER.test(sentence) || ASSUMPTION.test(sentence) || CALCULATION.test(sentence)) {
+        for (const v of values) grounded.add(v);
+        continue;
+      }
+      if (values.some((v) => !grounded.has(v))) flagged = true;
     }
+    if (flagged) findings.push({ rule: "出典のない数値", severity: "warning", line: no, text: text.trim() });
   }
   return findings.sort((a, b) => a.line - b.line);
 }
