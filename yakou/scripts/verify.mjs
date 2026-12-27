@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSy
 import { gzipSync } from 'node:zlib';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createServer } from 'vite';
+import { createServer, preview, build as viteBuild } from 'vite';
 import { chromium } from 'playwright';
 
 const full = process.argv.includes('--full');
@@ -196,6 +196,27 @@ add('page-errors', '—', errors.length === 0, errors.length ? errors.slice(0, 2
 
 await browser.close();
 await server.close();
+
+// ---- the built page as it will be served, and the way in from the portfolio (8.4) ----
+{
+  const dist = join(tmpdir(), `yakou-dist-${process.pid}`);
+  await viteBuild({ logLevel: 'error', build: { outDir: dist, emptyOutDir: true } });
+  const pv = await preview({ preview: { port: 5192, strictPort: true }, build: { outDir: dist }, logLevel: 'error' });
+  const b2 = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu'] });
+  const page = await b2.newPage({ viewport: { width: 1440, height: 900 } });
+  const bad = [];
+  page.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('favicon.svg')) bad.push(`${r.status()} ${r.url().replace(/^https?:\/\/[^/]+/, '')}`); });
+  page.on('pageerror', (e) => bad.push(e.message));
+  await page.goto('http://localhost:5192/portfolio/yakou/');
+  await page.waitForTimeout(2500);
+  const fontOk = await page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Zen Kaku') && f.status === 'loaded'));
+  add('built-page', '7.1', bad.length === 0 && fontOk, bad.length ? bad.slice(0, 2).join(' / ') : `ok, font ${fontOk ? 'loaded' : 'missing'}`, 'loads under /portfolio/yakou/ with no 404');
+  await b2.close();
+  await new Promise((r) => pv.httpServer.close(r));
+  const portfolio = readFileSync(resolve('../public/portfolio/index.html'), 'utf8');
+  const page2 = readFileSync(resolve('index.html'), 'utf8');
+  add('portfolio-link', '8.4', portfolio.includes('href="/portfolio/yakou/"') && page2.includes('href="/portfolio/"'), 'portfolio → yakou → portfolio', 'both links');
+}
 
 // ---- items only a person can judge (recorded in verify/manual.json) ----
 const manualPath = join(outDir, 'manual.json');
