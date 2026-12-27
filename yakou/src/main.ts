@@ -10,6 +10,7 @@ import { SPECIES } from './dex/patterns';
 import { Guarantee, TOTAL, carryRadius, load, save, serialize, speciesCells, type Settings } from './dex/progress';
 import { Hint } from './ui/hint';
 import { DexBar, flyToDex, showName } from './ui/dex-bar';
+import { Finale } from './scene/finale';
 
 // ---- parameters (7.6) ----
 const params = new URLSearchParams(location.search);
@@ -17,7 +18,8 @@ const debug = params.get('debug') === '1';
 const capture = params.get('capture') === '1';
 const seedParam = params.get('seed');
 const dexParam = params.get('dex');
-const devState = seedParam !== null || dexParam !== null;
+const finaleParam = params.get('finale') === '1';
+const devState = seedParam !== null || dexParam !== null || finaleParam;
 const seed = seedFrom(seedParam, Date.now());
 const rng = createRng(seed);
 if (capture) document.body.classList.add('capture');
@@ -140,7 +142,32 @@ function collect(f: Found): void {
   persist();
   onCollected();
 }
-function onCollected(): void {}
+function onCollected(): void {
+  dex.finaleButton.hidden = collected.size < TOTAL;
+}
+
+// ---- finale "沖へ" (5) ----
+let finale: Finale | null = null;
+function startFinale(): void {
+  if (finale) return;
+  dex.close();
+  finale = new Finale(canvas, rng, isReduced(), (choice) => {
+    finale = null;
+    if (choice === 'new') {
+      // a new sea: only the board is rebuilt; the dex stays (5)
+      life = new Life(cols, rows);
+      populate(life, rng);
+      scan();
+      renderer.upload(life, marks);
+      persist();
+    }
+    noteInput();
+    dex.finaleButton.focus();
+  });
+}
+dex.finaleButton.addEventListener('click', startFinale);
+onCollected();
+if (finaleParam) startFinale();
 
 /** Fresh detection at the moment of the tap (4.3); nearest undiscovered within the slop (4.4). */
 function hitCreature(x: number, y: number, touch: boolean, wantKnown: boolean): Found | null {
@@ -314,6 +341,7 @@ if (debug) {
     population: () => life.population(),
     fps: () => fps,
     firstFrameAt: () => firstFrameAt,
+    finale: () => (finale ? { line: document.querySelector('.finale-panel .line')?.textContent ?? '', choices: !document.querySelector<HTMLElement>('.finale-panel .choices')!.hidden, oursAlive: finale.oursAlive() } : null),
   };
 }
 

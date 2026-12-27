@@ -102,6 +102,38 @@ export const DEX = {
   },
 };
 
+export const FINALE = {
+  /** timeline, seconds (5: about 12 s in all) */
+  pullStart: 0.4,
+  pullEnd: 6.5,
+  lifeStart: 6.0,
+  lineAt: 8.5,
+  choiceAt: 11.5,
+  /** outer generations advance this slowly so each step reads as one breath */
+  genSeconds: 0.5,
+  /** final spacing of the outer lights, css px. 14 → 7: at 14 the shapes read as a lattice of squares (6.1) */
+  pitchPx: 7,
+  /** outer grid size (odd, so the Blinker sits in the middle). 161×121 → 261×161: at 7 px it must cover a 1440×900 screen */
+  outerCols: 261,
+  outerRows: 161,
+  /**
+   * Other seas sit on a lattice this many cells apart: every allowed kind fits in 4×4 in all phases.
+   * 7 → 10 to make room for the jitter below.
+   */
+  lattice: 10,
+  /**
+   * Each sea is nudged by up to this many cells off its lattice point, so the field does not read as a grid.
+   * 10 − 4 − 2×2 leaves a gap of at least 2 empty cells, which is enough to keep neighbours apart.
+   */
+  latticeJitter: 2,
+  /** each outer light is drawn off its cell centre by up to this fraction of the spacing */
+  lightJitter: 0.3,
+  /** share of lattice slots that hold a sea */
+  fill: 0.7,
+  /** still lifes and oscillators only: nothing that grows or travels */
+  otherKinds: [1, 2, 4, 5, 6, 7, 8, 9, 10] as readonly number[],
+};
+
 export const SAVE = {
   /** localStorage key; every key of this piece starts with "yakou:" (7.4) */
   key: 'yakou:state',

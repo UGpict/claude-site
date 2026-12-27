@@ -35,6 +35,7 @@ export class DexBar {
   private card: HTMLElement;
   private open: number | null = null;
   onOpen: (() => void) | null = null;
+  readonly finaleButton: HTMLButtonElement;
 
   constructor(parent: HTMLElement, private known: Set<number>) {
     this.el = document.createElement('nav');
@@ -54,7 +55,12 @@ export class DexBar {
     this.card.className = 'card';
     this.card.hidden = true;
     this.card.setAttribute('role', 'dialog');
-    this.el.append(this.card, list);
+    this.finaleButton = document.createElement('button');
+    this.finaleButton.type = 'button';
+    this.finaleButton.className = 'offshore';
+    this.finaleButton.textContent = '沖へ';
+    this.finaleButton.hidden = true;
+    this.el.append(this.card, list, this.finaleButton);
     parent.append(this.el);
     this.refresh();
     addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });

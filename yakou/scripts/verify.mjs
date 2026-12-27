@@ -115,6 +115,31 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   add('reload-keeps-dex', '8.3', after === have.length && have.length > 0, `${have.length} → ${after}`, 'same count');
   await page.close();
 }
+// finale: reachable from ?finale=1, shows the line and the choices, our sea alive; Esc skips straight to the choice
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'finale=1&debug=1');
+  await page.waitForTimeout(13_000);
+  const f = await page.evaluate(() => window.__yakou.finale());
+  add('finale-runs', '5', !!f && f.line === 'この海も、ひとつの光だった。' && f.choices && f.oursAlive, f ? `line ${f.line ? 'yes' : 'no'}, choices ${f.choices}, ours ${f.oursAlive}` : 'not running', 'line + choices in ~12 s, ours alive');
+  const ffps = await page.evaluate(() => window.__yakou.fps());
+  add('finale-fps', '7.3', ffps >= 57, `${ffps.toFixed(0)} fps`, '≥ 60 fps', 'this PC only');
+  await page.screenshot({ path: join(outDir, 'shots', 'finale-13s.png') });
+  await page.click('.finale-panel button[data-c="new"]');
+  await page.waitForTimeout(300);
+  const gone = await page.evaluate(() => window.__yakou.finale() === null && document.querySelector('.finale-sky') === null);
+  await page.goto(`${base}?finale=1&debug=1`);
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  const skipped = await page.evaluate(() => window.__yakou.finale()?.choices === true);
+  add('finale-skip-close', '5', gone && skipped, `close ${gone}, esc→choice ${skipped}`, 'both');
+  await page.goto(`${base}?dex=12&debug=1`);
+  await page.waitForTimeout(800);
+  const btn = await page.evaluate(() => !document.querySelector('.offshore').hidden);
+  const btn11 = await (async () => { await page.goto(`${base}?dex=11&debug=1`); await page.waitForTimeout(800); return page.evaluate(() => !document.querySelector('.offshore').hidden); })();
+  add('finale-button', '5', btn && !btn11, `12 → ${btn ? 'shown' : 'hidden'}, 11 → ${btn11 ? 'shown' : 'hidden'}`, 'only at 12');
+  await page.close();
+}
 add('page-errors', '—', errors.length === 0, errors.length ? errors.slice(0, 2).join(' / ') : 'none', 'none');
 
 await browser.close();
