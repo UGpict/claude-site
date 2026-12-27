@@ -147,6 +147,27 @@ export const SOUND = {
   noteSeconds: 2.4,
 };
 
+export const QUALITY = {
+  /** fps targets (7.3): desktop 60, phones 30 */
+  targetDesktop: 60,
+  targetTouch: 30,
+  /** average over this window (7.3, fixed) */
+  windowSeconds: 2,
+  /** a window counts as slow below target × tolerance (vsync jitter keeps a healthy 60 at ~58–60) */
+  tolerance: 0.9,
+  /** after a step, wait this long before judging again so the new level is measured fairly */
+  settleSeconds: 1,
+  /** order is fixed by 7.3: resolution, then motes, then blur */
+  levels: [
+    { resolution: 1, particles: 1, blur: 2 },
+    { resolution: 0.75, particles: 1, blur: 2 },
+    { resolution: 0.5, particles: 1, blur: 2 },
+    { resolution: 0.5, particles: 0.5, blur: 2 },
+    { resolution: 0.5, particles: 0, blur: 2 },
+    { resolution: 0.5, particles: 0, blur: 1 },
+  ] as readonly { resolution: number; particles: number; blur: number }[],
+};
+
 export const SAVE = {
   /** localStorage key; every key of this piece starts with "yakou:" (7.4) */
   key: 'yakou:state',

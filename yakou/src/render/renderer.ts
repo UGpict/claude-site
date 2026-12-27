@@ -18,6 +18,8 @@ export interface Renderer {
   /** send the board after a generation; marks flag cells of undiscovered creatures */
   upload(life: Life, marks?: Uint8Array | null): void;
   draw(time: number, phase: number, genPeriod: number, fx: Effects): void;
+  /** motes and blur from the quality level (7.3) */
+  setQuality(particles: number, blur: number): void;
 }
 
 /** WebGL2 renderer, with context-loss recovery (7.2). */
@@ -54,6 +56,13 @@ class GLRenderer implements Renderer {
     });
   }
 
+  private quality = { particles: 1, blur: 2 };
+  setQuality(particles: number, blur: number): void {
+    this.quality = { particles, blur };
+    this.composite.particleScale = particles;
+    this.bloom.iterations = blur;
+  }
+
   private init(): void {
     const gl = this.gl;
     this.float = floatTargetsWork(gl);
@@ -61,6 +70,8 @@ class GLRenderer implements Renderer {
     this.points = new PointsPass(gl);
     this.bloom = new BloomPass(gl);
     this.composite = new CompositePass(gl);
+    this.composite.particleScale = this.quality?.particles ?? 1;
+    this.bloom.iterations = this.quality?.blur ?? 2;
   }
 
   resize(w: number, h: number): void {
@@ -138,6 +149,8 @@ class Canvas2DRenderer implements Renderer {
     g.fillStyle = grd; g.fillRect(0, 0, 32, 32);
     return c;
   }
+
+  setQuality(): void { /* the 2D fallback has no motes or blur to drop */ }
 
   resize(): void {
     this.dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth || this.canvas.width);

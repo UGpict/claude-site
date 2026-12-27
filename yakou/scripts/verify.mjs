@@ -73,6 +73,8 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   add(`first-light-${name}`, '7.3', first <= 1500, `${first.toFixed(0)} ms`, '≤ 1500 ms', 'navigation start → first frame');
   await page.waitForTimeout(3500);
   const fps = await page.evaluate(() => window.__yakou.fps());
+  const lvl = await page.evaluate(() => window.__yakou.quality());
+  add(`quality-kept-${name}`, '7.3', lvl === 0, `level ${lvl}`, 'no needless step-down');
   add(`fps-${name}`, '7.3', fps >= target * 0.95, `${fps.toFixed(0)} fps`, `≥ ${target} fps`, 'this PC only; Intel UHD and real phones need a person');
   await page.waitForTimeout(6500);
   await page.evaluate(() => { const d = document.querySelector('.debug'); if (d) d.style.visibility = 'hidden'; });
@@ -169,6 +171,18 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   add('keyboard', '7.5', ok, ok ? 'back, sound, settings reachable' : names.join(','), 'Tab reaches every control');
   await page.close();
 }
+// step-down: throttle the CPU and confirm quality drops instead of the piece stalling
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'seed=1&debug=1');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 30 });
+  await page.waitForTimeout(12_000);
+  const lvl = await page.evaluate(() => window.__yakou.quality());
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  add('quality-steps-down', '7.3', lvl > 0, `level ${lvl} under 30× CPU throttle`, 'drops when slow');
+  await page.close();
+}
+
 // font: the subset is served from this site and actually used (6.4)
 {
   const { page } = await open({ width: 1440, height: 900 }, 1, 'debug=1');

@@ -1,10 +1,11 @@
-import { DEX, RENDER, RESIZE, SAVE, SEEDS, SIM, TIDE, TOUCH } from './config';
+import { DEX, QUALITY, RENDER, RESIZE, SAVE, SEEDS, SIM, TIDE, TOUCH } from './config';
 import { Life, gridSize } from './sim/life';
 import { createRng, seedFrom } from './sim/rng';
 import { SEED_PATTERNS, TAP_SEEDS, plant, populate } from './sim/seeds';
 import { Tide, tideInterval } from './sim/tide';
 import { createRenderer, type GridView } from './render/renderer';
 import { Effects } from './render/effects';
+import { Quality } from './render/quality';
 import { detect, type Found } from './dex/detector';
 import { SPECIES } from './dex/patterns';
 import { Guarantee, TOTAL, carryRadius, load, save, serialize, speciesCells, type Settings } from './dex/progress';
@@ -79,8 +80,10 @@ const boxOf = (f: Found): { x0: number; y0: number; x1: number; y1: number } => 
   return { x0: v.offsetX + f.minX * cell, y0: v.offsetY + f.minY * cell, x1: v.offsetX + (f.maxX + 1) * cell, y1: v.offsetY + (f.maxY + 1) * cell };
 };
 
+const quality = new Quality(matchMedia('(pointer: coarse)').matches ? QUALITY.targetTouch : QUALITY.targetDesktop);
+
 function sizeCanvas(): void {
-  const dpr = Math.min(RENDER.maxPixelRatio, devicePixelRatio || 1);
+  const dpr = Math.min(RENDER.maxPixelRatio, devicePixelRatio || 1) * quality.current.resolution;
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
   renderer.resize(canvas.width, canvas.height);
@@ -327,6 +330,11 @@ function frame(now: number): void {
   });
   renderer.draw(time, acc, period, fx);
   if (firstFrameAt < 0) firstFrameAt = now;
+  if (!finale && quality.frame(time, dt)) {
+    const q = quality.current;
+    renderer.setQuality(q.particles, q.blur);
+    sizeCanvas();
+  }
 
   hint.update(time);
   if (now - lastInput > TOUCH.idleSeconds * 1000) document.body.classList.add('idle');
@@ -342,7 +350,7 @@ function frame(now: number): void {
         `gen ${life.generation}  alive ${pop} (${((pop / (life.w * life.h)) * 100).toFixed(1)}%)  births ${life.births}\n` +
         `tide in ${(tideInterval(life.w * life.h) - tide.elapsed).toFixed(1)} s  t ${guarantee.seconds.toFixed(0)} s\n` +
         `found ${found.map((f) => SPECIES[f.id - 1]!.name).join(' ') || '-'}\n` +
-        `dex ${collected.size}/${TOTAL}  seen ${[...seen].sort((a, b) => a - b).join(',')}`;
+        `dex ${collected.size}/${TOTAL}  seen ${[...seen].sort((a, b) => a - b).join(',')}  quality ${quality.level}`;
     }
   }
   requestAnimationFrame(frame);
@@ -364,6 +372,7 @@ if (debug) {
     population: () => life.population(),
     fps: () => fps,
     gensPerSecond: () => 1 / genPeriod(),
+    quality: () => quality.level,
     audio: () => ({ created: sound.created, on: sound.on }),
     firstFrameAt: () => firstFrameAt,
     finale: () => (finale ? { line: document.querySelector('.finale-panel .line')?.textContent ?? '', choices: !document.querySelector<HTMLElement>('.finale-panel .choices')!.hidden, oursAlive: finale.oursAlive() } : null),
