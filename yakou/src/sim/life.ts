@@ -110,7 +110,9 @@ export class Life {
 
 /** Grid dimensions for a viewport in CSS pixels (3.1). */
 export function gridSize(cssW: number, cssH: number): { cols: number; rows: number; cell: number } {
-  const cells = Math.max(1, Math.min(SIM.maxCells, Math.floor((cssW * cssH) / SIM.cssPxPerCell)));
+  // v2 6: a cell is 12–18 css px across; the budget only caps very large screens
+  const side = cssW < SIM.narrowWidth ? SIM.cellSizeNarrow : SIM.cellSize;
+  const cells = Math.max(1, Math.min(SIM.maxCells, Math.floor((cssW * cssH) / (side * side))));
   const cell = Math.sqrt((cssW * cssH) / cells);
   let cols = Math.max(8, Math.round(cssW / cell));
   let rows = Math.max(8, Math.round(cssH / cell));

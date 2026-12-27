@@ -6,7 +6,7 @@
 <title>夜光 ／ 伊藤大智</title>
 <meta name="description" content="ライフゲームで動く夜の海を、触って、眺めて、生き物を見つける。">
 <meta name="author" content="伊藤大智">
-<meta name="theme-color" content="#02060F">
+<meta name="theme-color" content="#03131B">
 <link rel="canonical" href="https://yasashiibai.com/portfolio/yakou/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
@@ -21,12 +21,12 @@
 <style>
   @font-face { font-family: "Zen Kaku Gothic New"; src: url("%BASE_URL%fonts/zen-kaku-gothic-new-subset.woff2") format("woff2");
     font-weight: 400; font-display: swap; }
-  html, body { margin: 0; height: 100%; background: #02060F; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #03131B; overflow: hidden; }
   #sea, canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  :root { --text: #E6EEF5; }
+  :root { --text: #B9CFD1; }
   body { color: var(--text); font-family: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; }
   .hint { position: fixed; left: 0; right: 0; bottom: calc(96px + env(safe-area-inset-bottom)); margin: 0; text-align: center;
-    font-size: 15px; letter-spacing: .3em; opacity: 0; transition: opacity 1.6s ease; pointer-events: none; text-shadow: 0 0 12px #02060F; }
+    font-size: 15px; letter-spacing: .3em; opacity: 0; transition: opacity 1.6s ease; pointer-events: none; text-shadow: 0 0 12px #03131B; }
   .hint.show { opacity: .82; }
   body.capture .hint, body.capture .debug, body.capture #ui { display: none; }
   #ui { transition: opacity 1.2s ease; }
@@ -35,35 +35,35 @@
   .back { position: fixed; left: 12px; top: 10px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 10px;
     color: var(--text); opacity: .7; font-size: 14px; text-decoration: none; letter-spacing: .08em; }
   .back:hover, .back:focus-visible { opacity: 1; }
-  :focus-visible { outline: 1px solid #5FD9F2; outline-offset: 2px; }
+  :focus-visible { outline: 1px solid #48AEA9; outline-offset: 2px; }
   .dex { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   .dex ol { display: grid; grid-template-columns: repeat(12, 44px); margin: 0; padding: 0; list-style: none; }
   .dex button { width: 44px; height: 44px; padding: 11px; border: 0; background: none; cursor: default; display: block; }
   .dex button svg { width: 100%; height: 100%; display: block; overflow: visible; }
-  .dex button circle { fill: #5FD9F2; opacity: .16; }
+  .dex button circle { fill: #48AEA9; opacity: .16; }
   .dex button.known { cursor: pointer; }
-  .dex button.known circle { fill: #F2FBFF; opacity: .9; filter: drop-shadow(0 0 .35px #5FD9F2) drop-shadow(0 0 1px #5FD9F2); }
-  .dex button.known:hover circle { fill: #F0C36A; }
+  .dex button.known circle { fill: #79C7BD; opacity: .9; filter: drop-shadow(0 0 .35px #48AEA9) drop-shadow(0 0 1px #48AEA9); }
+  .dex button.known:hover circle { fill: #B5B98D; }
   .dex .card { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: min(300px, 86vw);
-    padding: 14px 16px; background: rgba(2,6,15,.88); border-top: 1px solid rgba(95,217,242,.35); font-size: 14px; line-height: 1.8; }
+    padding: 14px 16px; background: rgba(3,19,27,.88); border-top: 1px solid rgba(72,174,169,.35); font-size: 14px; line-height: 1.8; }
   .dex .card p { margin: 0; }
   .dex .card .name { font-size: 17px; letter-spacing: .1em; }
   .dex .card .name span, .label span { margin-left: .6em; font-size: 12px; opacity: .7; letter-spacing: .04em; }
   .dex .card .meta { font-size: 13px; opacity: .75; }
   .dex .offshore { position: absolute; left: calc(100% + 6px); top: 0; height: 44px; min-width: 64px; padding: 0 14px; border: 0;
     background: none; color: var(--text); font: inherit; font-size: 15px; letter-spacing: .3em; cursor: pointer;
-    text-shadow: 0 0 10px #5FD9F2; white-space: nowrap; }
-  .dex .offshore:hover { color: #F0C36A; }
+    text-shadow: 0 0 10px #48AEA9; white-space: nowrap; }
+  .dex .offshore:hover { color: #B5B98D; }
   body.finale #ui, body.finale .hint { opacity: 0; pointer-events: none; transition: opacity 1.2s ease; }
   body.finale #sea { transition: none; }
   .finale-sky { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0; }
   .finale-panel { position: fixed; left: 0; right: 0; bottom: 18vh; text-align: center; opacity: 0; transition: opacity 2s ease; pointer-events: none; }
   .finale-panel.show { opacity: 1; }
-  .finale-panel .line { margin: 0; font-size: 17px; letter-spacing: .32em; text-shadow: 0 0 12px #02060F; }
+  .finale-panel .line { margin: 0; font-size: 17px; letter-spacing: .32em; text-shadow: 0 0 12px #03131B; }
   .finale-panel .choices { margin-top: 28px; display: flex; gap: 18px; justify-content: center; pointer-events: auto; }
-  .finale-panel button { min-width: 112px; min-height: 44px; padding: 0 18px; border: 0; border-bottom: 1px solid rgba(230,238,245,.35);
+  .finale-panel button { min-width: 112px; min-height: 44px; padding: 0 18px; border: 0; border-bottom: 1px solid rgba(185,207,209,.35);
     background: none; color: var(--text); font: inherit; font-size: 15px; letter-spacing: .2em; cursor: pointer; }
-  .finale-panel button:hover { border-color: #F0C36A; color: #F0C36A; }
+  .finale-panel button:hover { border-color: #B5B98D; color: #B5B98D; }
   .dex .card { z-index: 2; }
   @media (max-width: 560px) {
     .dex { display: flex; flex-direction: column; align-items: center; }
@@ -74,23 +74,23 @@
   .controls > button { min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--text);
     opacity: .7; font: inherit; font-size: 14px; letter-spacing: .12em; cursor: pointer; }
   .controls > button:hover, .controls > button.on { opacity: 1; }
-  .controls > button.sound.on { text-shadow: 0 0 10px #5FD9F2; }
-  .controls .panel { position: absolute; right: 0; top: 48px; width: 250px; padding: 12px 16px; background: rgba(2,6,15,.88);
-    border-top: 1px solid rgba(95,217,242,.35); font-size: 14px; }
+  .controls > button.sound.on { text-shadow: 0 0 10px #48AEA9; }
+  .controls .panel { position: absolute; right: 0; top: 48px; width: 250px; padding: 12px 16px; background: rgba(3,19,27,.88);
+    border-top: 1px solid rgba(72,174,169,.35); font-size: 14px; }
   .controls label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
-  .controls input { width: 18px; height: 18px; accent-color: #5FD9F2; }
+  .controls input { width: 18px; height: 18px; accent-color: #48AEA9; }
   .controls .restart { min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px;
     letter-spacing: .08em; cursor: pointer; text-align: left; opacity: .85; }
-  .controls .restart:hover { color: #F0C36A; }
+  .controls .restart:hover { color: #B5B98D; }
   #layer { position: fixed; inset: 0; pointer-events: none; }
   .label { position: absolute; margin: 0; transform: translate(-50%, -100%); white-space: nowrap; font-size: 15px; letter-spacing: .12em;
-    text-shadow: 0 0 10px #02060F, 0 0 4px #02060F; }
+    text-shadow: 0 0 10px #03131B, 0 0 4px #03131B; }
   .label.small { font-size: 13px; opacity: .8; }
   .mote { position: absolute; width: 7px; height: 7px; border-radius: 50%; transform: translate(-50%, -50%);
-    background: radial-gradient(circle, #F2FBFF 0 30%, rgba(95,217,242,.6) 55%, rgba(95,217,242,0) 72%); }
+    background: radial-gradient(circle, #79C7BD 0 30%, rgba(72,174,169,.6) 55%, rgba(72,174,169,0) 72%); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 560px) { .dex ol { grid-template-columns: repeat(6, 44px); } }
-  .debug { position: fixed; left: 8px; top: 8px; margin: 0; z-index: 9; font: 12px/1.5 ui-monospace, monospace; color: #E6EEF5; background: rgba(2,6,15,.7); padding: 6px 8px; pointer-events: none; }
+  .debug { position: fixed; left: 8px; top: 8px; margin: 0; z-index: 9; font: 12px/1.5 ui-monospace, monospace; color: #B9CFD1; background: rgba(3,19,27,.7); padding: 6px 8px; pointer-events: none; }
 </style>
 </head>
 <body>

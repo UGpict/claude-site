@@ -1,13 +1,35 @@
-import { COLORS, DEX, FX, RENDER } from '../config';
+import { COLORS, FX, RENDER, type Style } from '../config';
 import type { Life } from '../sim/life';
-import { createTarget, deleteTarget, floatTargetsWork, hexToRgb, type Target } from './gl';
-import { BloomPass } from './passes/bloom';
-import { CompositePass } from './passes/composite';
-import { PointsPass, type GridView } from './passes/points';
+import { compile, createTarget, deleteTarget, floatTargetsWork, hexToRgb, uniforms, type Target, type Uniforms } from './gl';
 import { packState } from './state';
+import { toShown } from './flow';
+import { FULLSCREEN_VS } from './shaders/common';
+import { COMPOSITE_FS, FIELD_BLUR_FS, GLOW_UPDATE_FS, MAX_RIPPLES, MAX_WAKE } from './shaders/field';
 import type { Effects } from './effects';
 
-export type { GridView };
+export interface GridView {
+  cols: number;
+  rows: number;
+  /** css px per cell */
+  cell: number;
+  /** css px of the grid origin */
+  offsetX: number;
+  offsetY: number;
+  cssW: number;
+  cssH: number;
+}
+
+/** What the frame should look like, beyond the board itself. */
+export interface Look {
+  style: Style;
+  /** current, already scaled for reduced motion; hit tests use the same two numbers */
+  flowStrength: number;
+  flowSpeed: number;
+  /** exposure eased by crowding (v2 6.2) */
+  adapt: number;
+  /** 0..1 breathing for undiscovered creatures */
+  pulse: number;
+}
 
 export interface Renderer {
   readonly kind: string;
@@ -17,23 +39,30 @@ export interface Renderer {
   setGrid(view: GridView): void;
   /** send the board after a generation; marks flag cells of undiscovered creatures */
   upload(life: Life, marks?: Uint8Array | null): void;
-  draw(time: number, phase: number, genPeriod: number, fx: Effects): void;
-  /** motes and blur from the quality level (7.3) */
+  draw(time: number, fx: Effects, look: Look): void;
+  /** motes and water blur from the quality level (7.3) */
   setQuality(particles: number, blur: number): void;
 }
 
-/** WebGL2 renderer, with context-loss recovery (7.2). */
+const tau = (seconds: number): number => seconds / 3; // ~95% of the way after `seconds`
+
+/** WebGL2: glow update → density field → water field → composite, all fields at one texel per cell (v2 4.1). */
 class GLRenderer implements Renderer {
   kind = 'webgl2';
   private gl: WebGL2RenderingContext;
   private float = false;
-  private points!: PointsPass;
-  private bloom!: BloomPass;
-  private composite!: CompositePass;
+  private vao!: WebGLVertexArrayObject;
+  private pUpdate!: WebGLProgram;
+  private pBlur!: WebGLProgram;
+  private pComp!: WebGLProgram;
+  private uUpdate!: Uniforms;
+  private uBlur!: Uniforms;
+  private uComp!: Uniforms;
   private state: WebGLTexture | null = null;
-  private tPoints: Target | null = null;
-  private tA: Target | null = null;
-  private tB: Target | null = null;
+  private glow: [Target, Target] | null = null;
+  private tmp: Target | null = null;
+  private field: Target | null = null;
+  private water: Target | null = null;
   private view: GridView | null = null;
   private buf = new Uint8Array(0);
   private last: Life | null = null;
@@ -41,6 +70,11 @@ class GLRenderer implements Renderer {
   private devW = 1;
   private devH = 1;
   private lost = false;
+  private lastTime = -1;
+  private quality = { particles: 1, blur: 2 };
+  private ripple = new Float32Array(MAX_RIPPLES * 4);
+  private wake = new Float32Array(MAX_WAKE * 4);
+  private wakeAge = new Float32Array(MAX_WAKE);
 
   constructor(readonly canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.gl = gl;
@@ -48,49 +82,47 @@ class GLRenderer implements Renderer {
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener('webglcontextrestored', () => {
       this.lost = false;
-      this.state = null; this.tPoints = null; this.tA = null; this.tB = null;
+      this.state = null; this.glow = null; this.tmp = null; this.field = null; this.water = null;
       this.init();
       this.resize(this.devW, this.devH);
-      if (this.view) this.setGrid(this.view);
+      const v = this.view;
+      this.view = null;
+      if (v) this.setGrid(v);
       if (this.last) this.upload(this.last, this.marks);
     });
   }
 
-  private quality = { particles: 1, blur: 2 };
-  setQuality(particles: number, blur: number): void {
-    this.quality = { particles, blur };
-    this.composite.particleScale = particles;
-    this.bloom.iterations = blur;
-  }
+  setQuality(particles: number, blur: number): void { this.quality = { particles, blur }; }
 
   private init(): void {
     const gl = this.gl;
     this.float = floatTargetsWork(gl);
     this.kind = this.float ? 'webgl2 (half float)' : 'webgl2 (8-bit)';
-    this.points = new PointsPass(gl);
-    this.bloom = new BloomPass(gl);
-    this.composite = new CompositePass(gl);
-    this.composite.particleScale = this.quality?.particles ?? 1;
-    this.bloom.iterations = this.quality?.blur ?? 2;
+    this.pUpdate = compile(gl, FULLSCREEN_VS, GLOW_UPDATE_FS);
+    this.pBlur = compile(gl, FULLSCREEN_VS, FIELD_BLUR_FS);
+    this.pComp = compile(gl, FULLSCREEN_VS, COMPOSITE_FS);
+    this.uUpdate = uniforms(gl, this.pUpdate, ['uState', 'uPrev', 'uDt', 'uBirthTau', 'uDecayTau', 'uRound', 'uSeed', 'uKnots', 'uElder']);
+    this.uBlur = uniforms(gl, this.pBlur, ['uSrc', 'uDir', 'uPremul']);
+    this.uComp = uniforms(gl, this.pComp, [
+      'uGlow', 'uField', 'uWater', 'uGrid', 'uCss', 'uOffset', 'uCell', 'uTime',
+      'uDeep', 'uMid', 'uSurface', 'uAfter', 'uNewborn', 'uYoung', 'uMature', 'uElder', 'uRare',
+      'uCore', 'uSwarm', 'uWaterI', 'uSurfaceLight', 'uExposure', 'uMaxLight', 'uAdapt', 'uPulse', 'uDither',
+      'uFlow', 'uMotes', 'uRipple', 'uRippleK', 'uRippleSeconds', 'uWake', 'uWakeAge', 'uWakeK',
+    ]);
+    const vao = gl.createVertexArray();
+    if (!vao) throw new Error('vao alloc failed');
+    this.vao = vao;
   }
 
-  resize(w: number, h: number): void {
-    this.devW = w; this.devH = h;
-    if (this.lost) return;
-    const gl = this.gl;
-    deleteTarget(gl, this.tPoints); deleteTarget(gl, this.tA); deleteTarget(gl, this.tB);
-    const pw = Math.max(1, Math.round(w * RENDER.pointScale)), ph = Math.max(1, Math.round(h * RENDER.pointScale));
-    const bw = Math.max(1, Math.round(w * RENDER.bloomScale)), bh = Math.max(1, Math.round(h * RENDER.bloomScale));
-    this.tPoints = createTarget(gl, pw, ph, this.float);
-    this.tA = createTarget(gl, bw, bh, this.float);
-    this.tB = createTarget(gl, bw, bh, this.float);
-  }
+  resize(w: number, h: number): void { this.devW = w; this.devH = h; }
 
   setGrid(view: GridView): void {
+    const same = this.view && this.view.cols === view.cols && this.view.rows === view.rows && this.glow;
     this.view = view;
-    if (this.lost) return;
+    if (this.lost || same) return;
     const gl = this.gl;
     if (this.state) gl.deleteTexture(this.state);
+    for (const t of [...(this.glow ?? []), this.tmp, this.field, this.water]) deleteTarget(gl, t);
     const tex = gl.createTexture();
     if (!tex) return;
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -99,6 +131,16 @@ class GLRenderer implements Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     this.state = tex;
     this.buf = new Uint8Array(view.cols * view.rows * 4);
+    const make = (): Target => createTarget(gl, view.cols, view.rows, this.float, true);
+    this.glow = [make(), make()];
+    this.tmp = make(); this.field = make(); this.water = make();
+    // glow starts dark; B = 0.5 means "settled"
+    for (const t of this.glow) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+      gl.clearColor(0, 0, 0.5, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   upload(life: Life, marks: Uint8Array | null = null): void {
@@ -113,88 +155,181 @@ class GLRenderer implements Renderer {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, life.w, life.h, gl.RGBA, gl.UNSIGNED_BYTE, this.buf);
   }
 
-  draw(time: number, phase: number, genPeriod: number, fx: Effects): void {
-    if (this.lost || !this.state || !this.view || !this.tPoints || !this.tA || !this.tB) return;
-    this.points.draw(this.tPoints, this.state, this.view, phase, genPeriod, pulse(time));
-    this.bloom.draw(this.tPoints, this.tA, this.tB);
-    this.composite.draw(this.tPoints, this.tA, this.devW, this.devH, this.view.cssW, this.view.cssH, time, fx);
+  /** separable blur src → dst through tmp; src may equal dst */
+  private blur(src: Target, dst: Target, spread: number, premul: boolean): void {
+    const gl = this.gl, u = this.uBlur, v = this.view!, tmp = this.tmp!;
+    gl.useProgram(this.pBlur);
+    gl.uniform1i(u.uSrc!, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tmp.fb);
+    gl.bindTexture(gl.TEXTURE_2D, src.tex);
+    gl.uniform1f(u.uPremul!, premul ? 1 : 0);
+    gl.uniform2f(u.uDir!, spread / v.cols, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
+    gl.bindTexture(gl.TEXTURE_2D, tmp.tex);
+    gl.uniform1f(u.uPremul!, 0);
+    gl.uniform2f(u.uDir!, 0, spread / v.rows);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  draw(time: number, fx: Effects, look: Look): void {
+    if (this.lost || !this.state || !this.view || !this.glow) return;
+    const gl = this.gl, v = this.view, st = look.style;
+    const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
+    this.lastTime = time;
+    gl.bindVertexArray(this.vao);
+    gl.viewport(0, 0, v.cols, v.rows);
+
+    // 1. glow eases toward the board
+    const [prev, next] = this.glow;
+    gl.useProgram(this.pUpdate);
+    let u = this.uUpdate;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, next.fb);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.state); gl.uniform1i(u.uState!, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, prev.tex); gl.uniform1i(u.uPrev!, 1);
+    gl.uniform1f(u.uDt!, dt);
+    gl.uniform1f(u.uBirthTau!, tau(st.birthTime));
+    gl.uniform1f(u.uDecayTau!, tau(st.decayTime));
+    gl.uniform1f(u.uRound!, !this.float && RENDER.stochasticRounding ? 1 : 0);
+    gl.uniform1f(u.uSeed!, (time * 7.31) % 100);
+    gl.uniform4f(u.uKnots!, ...COLORS.ageKnots);
+    gl.uniform3f(u.uElder!, RENDER.elderGlow, ...RENDER.elderDimAges);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+    this.glow = [next, prev];
+
+    // 2. swarm field: two blurs give sigma ≈ 2 × spread texels (the 9-tap sigma is √2)
+    this.blur(next, this.field!, st.densityRadius / 2, true);
+    this.blur(this.field!, this.field!, st.densityRadius / 2, false);
+    // 3. water field, wider; quality may drop it to one pass
+    const n = Math.max(1, this.quality.blur);
+    const spread = st.bloomRadius / (Math.SQRT2 * Math.sqrt(n));
+    this.blur(this.field!, this.water!, spread, false);
+    for (let i = 1; i < n; i++) this.blur(this.water!, this.water!, spread, false);
+
+    // 4. composite
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.devW, this.devH);
+    gl.useProgram(this.pComp);
+    u = this.uComp;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, next.tex); gl.uniform1i(u.uGlow!, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.field!.tex); gl.uniform1i(u.uField!, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.water!.tex); gl.uniform1i(u.uWater!, 2);
+    gl.uniform2i(u.uGrid!, v.cols, v.rows);
+    gl.uniform2f(u.uCss!, v.cssW, v.cssH);
+    gl.uniform2f(u.uOffset!, v.offsetX, v.offsetY);
+    gl.uniform1f(u.uCell!, v.cell);
+    gl.uniform1f(u.uTime!, time);
+    const c3 = (name: string, hex: string): void => gl.uniform3fv(u[name]!, hexToRgb(hex));
+    c3('uDeep', COLORS.seaDeep); c3('uMid', COLORS.seaMid); c3('uSurface', COLORS.seaSurface);
+    c3('uAfter', COLORS.afterglow); c3('uNewborn', COLORS.newborn); c3('uYoung', COLORS.young);
+    c3('uMature', COLORS.mature); c3('uElder', COLORS.elder); c3('uRare', COLORS.rare);
+    gl.uniform4f(u.uCore!, st.coreIntensity, st.coreRadius, 0, 0);
+    gl.uniform4f(u.uSwarm!, st.glowIntensity, st.edgeLow, st.edgeHigh, st.ink);
+    gl.uniform1f(u.uWaterI!, st.waterIntensity);
+    gl.uniform1f(u.uSurfaceLight!, st.surfaceLight);
+    gl.uniform1f(u.uExposure!, st.exposure);
+    gl.uniform1f(u.uMaxLight!, st.maxLight);
+    gl.uniform1f(u.uAdapt!, look.adapt);
+    gl.uniform1f(u.uPulse!, look.pulse);
+    gl.uniform1f(u.uDither!, RENDER.dither);
+    gl.uniform2f(u.uFlow!, look.flowStrength, look.flowSpeed);
+    gl.uniform2f(u.uMotes!, 0.6 * st.particleCount * this.quality.particles, st.particleSpeed);
+    this.effects(fx, time);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (const unit of [2, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, null); }
+    gl.bindVertexArray(null);
+  }
+
+  private effects(fx: Effects, time: number): void {
+    const gl = this.gl, u = this.uComp;
+    this.ripple.fill(0);
+    for (let i = 0; i < MAX_RIPPLES; i++) {
+      const r = fx.ripples[i];
+      this.ripple[i * 4 + 2] = r ? (time - r.t0) / FX.rippleSeconds : 2;
+      if (r) { this.ripple[i * 4] = r.x; this.ripple[i * 4 + 1] = r.y; }
+    }
+    gl.uniform4fv(u.uRipple!, this.ripple);
+    gl.uniform4f(u.uRippleK!, FX.rippleSpeed, FX.rippleWidth, fx.distort ? FX.rippleDistort : 0, FX.rippleLight);
+    gl.uniform1f(u.uRippleSeconds!, FX.rippleSeconds);
+    for (let i = 0; i < MAX_WAKE; i++) {
+      const w = fx.wake[i];
+      this.wakeAge[i] = w ? (time - w.t0) / FX.wakeSeconds : 2;
+      if (w) this.wake.set([w.x, w.y, w.dx, w.dy], i * 4);
+    }
+    gl.uniform4fv(u.uWake!, this.wake);
+    gl.uniform1fv(u.uWakeAge!, this.wakeAge);
+    gl.uniform4f(u.uWakeK!, FX.wakeRadius, FX.wakeLight, FX.wakePush, FX.wakePushRadius);
   }
 }
 
-/** Canvas 2D fallback: points and afterglow only, so the piece stays playable (7.2). */
+/** Canvas 2D fallback: the same eased glow, drawn as large soft sprites so swarms still merge (7.2). */
 class Canvas2DRenderer implements Renderer {
   kind = 'canvas2d';
   private view: GridView | null = null;
   private life: Life | null = null;
-  private sprites: HTMLCanvasElement[] = [];
-  private afterglow: HTMLCanvasElement;
+  private glow = new Float32Array(0);
+  private sprites: HTMLCanvasElement[];
   private dpr = 1;
+  private lastTime = -1;
 
   constructor(readonly canvas: HTMLCanvasElement, private g: CanvasRenderingContext2D) {
-    const stops: [number, string][] = [[0, COLORS.newborn], [3, COLORS.young], [20, COLORS.mature], [150, COLORS.mature], [300, COLORS.elder]];
-    for (let i = 0; i < 16; i++) {
-      const age = i === 15 ? 300 : (i / 15) ** 2 * 300;
-      this.sprites.push(this.sprite(mixStops(stops, age)));
-    }
-    this.afterglow = this.sprite(hexToRgb(COLORS.afterglow));
+    this.sprites = [COLORS.newborn, COLORS.young, COLORS.mature, COLORS.elder, COLORS.afterglow].map((c) => this.sprite(hexToRgb(c)));
   }
 
   private sprite(rgb: [number, number, number]): HTMLCanvasElement {
     const c = document.createElement('canvas');
-    c.width = c.height = 32;
+    c.width = c.height = 64;
     const g = c.getContext('2d')!;
-    const grd = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     const css = (a: number): string => `rgba(${(rgb[0] * 255) | 0},${(rgb[1] * 255) | 0},${(rgb[2] * 255) | 0},${a})`;
-    grd.addColorStop(0, css(1)); grd.addColorStop(0.25, css(0.55)); grd.addColorStop(1, css(0));
-    g.fillStyle = grd; g.fillRect(0, 0, 32, 32);
+    grd.addColorStop(0, css(0.5)); grd.addColorStop(0.35, css(0.22)); grd.addColorStop(1, css(0));
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
     return c;
   }
 
-  setQuality(): void { /* the 2D fallback has no motes or blur to drop */ }
-
-  resize(): void {
-    this.dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth || this.canvas.width);
+  setQuality(): void { /* nothing to drop */ }
+  resize(): void { this.dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth || this.canvas.width); }
+  setGrid(view: GridView): void {
+    if (!this.view || this.view.cols !== view.cols || this.view.rows !== view.rows) this.glow = new Float32Array(view.cols * view.rows);
+    this.view = view;
   }
-  setGrid(view: GridView): void { this.view = view; }
-  upload(life: Life, marks: Uint8Array | null = null): void { this.life = life; this.marks = marks; }
-  private marks: Uint8Array | null = null;
+  upload(life: Life): void { this.life = life; }
 
-  draw(time: number, phase: number, genPeriod: number, fx: Effects): void {
-    const g = this.g, v = this.view, life = this.life;
+  draw(time: number, fx: Effects, look: Look): void {
+    const g = this.g, v = this.view, life = this.life, st = look.style;
     const W = this.canvas.width, H = this.canvas.height;
+    const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
+    this.lastTime = time;
     const grd = g.createLinearGradient(0, 0, 0, H);
-    grd.addColorStop(0, COLORS.seaSurface); grd.addColorStop(1, COLORS.seaDeep);
+    grd.addColorStop(0, COLORS.seaSurface); grd.addColorStop(0.45, COLORS.seaMid); grd.addColorStop(1, COLORS.seaDeep);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     g.fillStyle = grd; g.fillRect(0, 0, W, H);
-    if (!v || !life || life.w !== v.cols) return;
+    if (!v || !life || life.w !== v.cols || this.glow.length !== life.w * life.h) return;
+    const kb = 1 - Math.exp(-dt / tau(st.birthTime)), kd = 1 - Math.exp(-dt / tau(st.decayTime));
     g.globalCompositeOperation = 'lighter';
-    const s = this.dpr, size = v.cell * RENDER.spriteRadius * 2 * s;
+    const s = this.dpr, size = v.cell * (st.densityRadius * 2 + 2) * s;
     for (let y = 0; y < v.rows; y++) for (let x = 0; x < v.cols; x++) {
       const i = y * v.cols + x;
-      const [jx, jy] = jitter(x, y);
-      const px = (v.offsetX + (x + 0.5 + jx) * v.cell) * s, py = (v.offsetY + (y + 0.5 + jy) * v.cell) * s;
-      if (life.cells[i]) {
-        const a = life.age[i]!;
-        const mark = this.marks && this.marks[i] ? pulse(time) : 0;
-        g.globalAlpha = Math.min(1, RENDER.fallbackAlpha * (a === 0 ? Math.min(1, phase / RENDER.birthSeconds) : 1) * (1 + mark));
-        const sp = this.sprites[Math.min(15, Math.round(Math.sqrt(Math.min(a, 300) / 300) * 15))]!;
-        g.drawImage(sp, px - size / 2, py - size / 2, size, size);
-      } else {
-        const d = life.dead[i]!;
-        if (d > 250) continue;
-        const k = ((d - 1) * genPeriod + phase) / RENDER.deathSeconds;
-        if (k >= 1) continue;
-        g.globalAlpha = (1 - k) * (1 - k) * 0.6;
-        g.drawImage(this.afterglow, px - size / 2, py - size / 2, size, size);
-      }
+      const alive = life.cells[i] === 1;
+      const cur = this.glow[i]!;
+      const a = life.age[i]!;
+      const lit = 1 + (RENDER.elderGlow - 1) * smooth(RENDER.elderDimAges[0], RENDER.elderDimAges[1], a);
+      const next = cur + ((alive ? lit : 0) - cur) * (alive ? kb : kd);
+      this.glow[i] = next;
+      if (next < 0.01) continue;
+      const sp = this.sprites[!alive ? 4 : a < 2 ? 0 : a < 15 ? 1 : a < 150 ? 2 : 3]!;
+      const [sx, sy] = toShown(x + 0.5, y + 0.5, time, look.flowStrength, look.flowSpeed);
+      g.globalAlpha = Math.min(1, RENDER.fallbackAlpha * next * look.adapt);
+      g.drawImage(sp, (v.offsetX + sx * v.cell) * s - size / 2, (v.offsetY + sy * v.cell) * s - size / 2, size, size);
     }
-    // ripples as thin rings; no refraction in the fallback
-    g.lineWidth = 1.5 * s;
+    g.lineWidth = 1.2 * s;
     for (const r of fx.ripples) {
       const a = (time - r.t0) / FX.rippleSeconds;
       if (a < 0 || a > 1) continue;
-      g.globalAlpha = (1 - a) * (1 - a) * 0.5;
+      g.globalAlpha = (1 - a) * (1 - a) * 0.25;
       g.strokeStyle = COLORS.young;
       g.beginPath();
       g.arc(r.x * s, r.y * s, a * FX.rippleSeconds * FX.rippleSpeed * s, 0, Math.PI * 2);
@@ -205,29 +340,9 @@ class Canvas2DRenderer implements Renderer {
   }
 }
 
-/** 0..1 breathing on DEX.pulseSeconds (4.5). */
-function pulse(time: number): number {
-  return 0.5 - 0.5 * Math.cos((time / DEX.pulseSeconds) * Math.PI * 2);
-}
-
-function mixStops(stops: [number, string][], age: number): [number, number, number] {
-  for (let i = 1; i < stops.length; i++) {
-    const [a1, c1] = stops[i]!, [a0, c0] = stops[i - 1]!;
-    if (age <= a1) {
-      const t = a1 === a0 ? 1 : (age - a0) / (a1 - a0);
-      const x = hexToRgb(c0), y = hexToRgb(c1);
-      return [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t];
-    }
-  }
-  return hexToRgb(stops[stops.length - 1]![1]);
-}
-
-/** Same per-cell jitter as the shader's hash2, so both renderers place points alike. */
-function jitter(x: number, y: number): [number, number] {
-  const fr = (v: number): number => v - Math.floor(v);
-  const hx = fr(Math.sin(x * 127.1 + y * 311.7) * 43758.5453);
-  const hy = fr(Math.sin(x * 269.5 + y * 183.3) * 43758.5453);
-  return [(hx - 0.5) * 2 * RENDER.jitter, (hy - 0.5) * 2 * RENDER.jitter];
+function smooth(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
 }
 
 export function createRenderer(canvas: HTMLCanvasElement, forceFallback = false): Renderer {

@@ -1,9 +1,10 @@
-import { DEX, QUALITY, RENDER, RESIZE, SAVE, SEEDS, SIM, TIDE, TOUCH } from './config';
+import { DEFAULT_STYLE, DEX, QUALITY, RENDER, RESIZE, SAVE, SEEDS, SIM, STYLES, TOUCH, type StyleName } from './config';
 import { Life, gridSize } from './sim/life';
 import { createRng, seedFrom } from './sim/rng';
 import { SEED_PATTERNS, TAP_SEEDS, plant, populate } from './sim/seeds';
 import { Tide, tideInterval } from './sim/tide';
-import { createRenderer, type GridView } from './render/renderer';
+import { createRenderer, type GridView, type Look } from './render/renderer';
+import { toBoard, toShown } from './render/flow';
 import { Effects } from './render/effects';
 import { Quality } from './render/quality';
 import { detect, type Found } from './dex/detector';
@@ -22,6 +23,9 @@ const capture = params.get('capture') === '1';
 const seedParam = params.get('seed');
 const dexParam = params.get('dex');
 const finaleParam = params.get('finale') === '1';
+// ?style= picks one of the Phase 1 looks for comparison (v2 14)
+const styleParam = params.get('style');
+const style = STYLES[(styleParam && styleParam in STYLES ? styleParam : DEFAULT_STYLE) as StyleName];
 const devState = seedParam !== null || dexParam !== null || finaleParam;
 const seed = seedFrom(seedParam, Date.now());
 const rng = createRng(seed);
@@ -66,18 +70,29 @@ let found: Found[] = [];
 function view(): GridView {
   return { cols, rows, cell, offsetX: (cssW - cols * cell) / 2, offsetY: (cssH - rows * cell) / 2, cssW, cssH };
 }
+// The current shifts where light is shown (v2 7.1). Every screen ↔ board conversion goes through it,
+// so taps, labels and hit tests land where the light is, not where the cell sits on the board.
+const flowStrength = (): number => style.currentStrength * (isReduced() ? 0.3 : 1);
+const flowArgs = (): [number, number, number] => [time, flowStrength(), style.currentSpeed];
 const toCell = (x: number, y: number): [number, number] => {
   const v = view();
-  return [Math.floor((x - v.offsetX) / cell), Math.floor((y - v.offsetY) / cell)];
+  const [bx, by] = toBoard((x - v.offsetX) / cell, (y - v.offsetY) / cell, ...flowArgs());
+  return [Math.floor(bx), Math.floor(by)];
 };
 const toCss = (cx: number, cy: number): [number, number] => {
   const v = view();
-  return [v.offsetX + (cx + 0.5) * cell, v.offsetY + (cy + 0.5) * cell];
+  const [sx, sy] = toShown(cx + 0.5, cy + 0.5, ...flowArgs());
+  return [v.offsetX + sx * cell, v.offsetY + sy * cell];
 };
-/** A creature's box in css px. */
+/** A creature's box in css px, where its light is shown. */
 const boxOf = (f: Found): { x0: number; y0: number; x1: number; y1: number } => {
   const v = view();
-  return { x0: v.offsetX + f.minX * cell, y0: v.offsetY + f.minY * cell, x1: v.offsetX + (f.maxX + 1) * cell, y1: v.offsetY + (f.maxY + 1) * cell };
+  const [sx, sy] = toShown((f.minX + f.maxX + 1) / 2, (f.minY + f.maxY + 1) / 2, ...flowArgs());
+  const dx = sx - (f.minX + f.maxX + 1) / 2, dy = sy - (f.minY + f.maxY + 1) / 2;
+  return {
+    x0: v.offsetX + (f.minX + dx) * cell, y0: v.offsetY + (f.minY + dy) * cell,
+    x1: v.offsetX + (f.maxX + 1 + dx) * cell, y1: v.offsetY + (f.maxY + 1 + dy) * cell,
+  };
 };
 
 const quality = new Quality(matchMedia('(pointer: coarse)').matches ? QUALITY.targetTouch : QUALITY.targetDesktop);
@@ -293,6 +308,7 @@ let time = 0;
 let running = document.visibilityState === 'visible';
 let frames = 0, fpsAt = last, fps = 0;
 let firstFrameAt = -1;
+let adapt = 1;
 const hud = debug ? document.createElement('pre') : null;
 if (hud) { hud.className = 'debug'; document.body.append(hud); }
 
@@ -323,14 +339,19 @@ function frame(now: number): void {
 
   fx.distort = !isReduced();
   fx.prune(time);
-  fx.streaks = tide.runs.map((r) => {
-    const [x0, y0] = toCss(r.fromX, r.fromY);
-    const [x1, y1] = toCss(r.cargo.x, r.cargo.y);
-    return { x0, y0, x1, y1, p: r.t / TIDE.streakSeconds };
-  });
-  renderer.draw(time, acc, period, fx);
+  // crowding eases the exposure down (v2 6.2); the tide's arrival is shown only by the new light fading in
+  const density = life.population() / (life.w * life.h);
+  const excess = Math.max(0, density - RENDER.adaptDensity) / RENDER.adaptDensity;
+  const target = 1 / (1 + RENDER.adaptStrength * excess);
+  adapt += (target - adapt) * (1 - Math.exp(-dt / RENDER.adaptSeconds));
+  const look: Look = {
+    style, flowStrength: flowStrength(), flowSpeed: style.currentSpeed, adapt,
+    pulse: 0.5 - 0.5 * Math.cos((time / DEX.pulseSeconds) * Math.PI * 2),
+  };
+  renderer.draw(time, fx, look);
   if (firstFrameAt < 0) firstFrameAt = now;
-  if (!finale && quality.frame(time, dt)) {
+  // captures run on a fast-forwarded clock where frame times mean nothing; they keep full quality
+  if (!finale && !capture && quality.frame(time, dt)) {
     const q = quality.current;
     renderer.setQuality(q.particles, q.blur);
     sizeCanvas();
@@ -372,6 +393,7 @@ if (debug) {
     population: () => life.population(),
     fps: () => fps,
     gensPerSecond: () => 1 / genPeriod(),
+    adapt: () => adapt,
     quality: () => quality.level,
     audio: () => ({ created: sound.created, on: sound.on }),
     firstFrameAt: () => firstFrameAt,

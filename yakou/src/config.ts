@@ -1,15 +1,25 @@
 // Every tunable number lives here. Note why when you change one.
 
 export const SIM = {
-  /** generations per second (spec 3.1, fixed). Never raise: Blinker would flash faster than 2.5/s (7.5). */
-  gensPerSecond: 5,
-  /** generations per second when motion is reduced (7.5, fixed) */
-  gensPerSecondReduced: 2,
+  /**
+   * simulationSpeed: generations per second. v2 6: 5 → 1. At 5 the sea never stopped twitching;
+   * at 1 each step is slow enough for the light to breathe between generations (see RENDER birth/decay).
+   */
+  gensPerSecond: 1,
+  /** reduced motion (7.5): half again, so oscillators breathe over 4 s */
+  gensPerSecondReduced: 0.5,
   /** at most this many generations per animation frame (3.1, fixed) */
   maxGensPerFrame: 2,
-  /** cell budget: min(maxCells, w*h/cssPxPerCell) (3.1, fixed) */
+  /** cell budget cap (3.1) */
   maxCells: 14400,
-  cssPxPerCell: 36,
+  /**
+   * cellSize: one cell's side in css px (v2 6: 12–18). Was 6 px (36 px²): 14 000 tiny lights read as star dust.
+   * 15 on wide screens gives 96×60 at 1440×900; phones use cellSizeNarrow so the board stays big enough for Pulsar.
+   */
+  cellSize: 15,
+  cellSizeNarrow: 12,
+  /** screens narrower than this (css px) use cellSizeNarrow */
+  narrowWidth: 600,
   /** consecutive-alive counter saturates here (Uint16) */
   ageCap: 65535,
   /** generations-since-death counter saturates here (Uint8) */
@@ -17,17 +27,27 @@ export const SIM = {
 };
 
 export const SEEDS = {
-  /** seeds placed at start (3.2, fixed) */
-  initialCount: 14,
-  /** generations run before the first frame (3.2, fixed) */
-  warmupGens: 60,
+  /** initialSeedCount (v2 6: 3 groups). Was 14: the first screen was already crowded and nothing read as "mine" */
+  initialCount: 3,
+  /** generations run before the first frame (v2 6: 20–40). 30 lets the seeds open up without filling the screen */
+  warmupGens: 30,
   /** clear this radius before planting (3.2, fixed) */
   clearRadius: 4,
 };
 
 export const TIDE = {
-  /** seconds between tides on a full 14400-cell board (3.3); stretched on smaller boards. Tune by measurement (3.4). */
-  baseSeconds: 10,
+  /**
+   * seconds between tides on a referenceCells board (v2 6: 30–60 s); stretched on smaller boards so density per cell holds.
+   * 45 → 60 s (round 6): at 45 the ash covered a third of the screen by 3 minutes. 60 generations per tide, against the old 50.
+   */
+  baseSeconds: 60,
+  /** board size the base interval applies to: 96×60, the 1440×900 board */
+  referenceCells: 5760,
+  /**
+   * never longer than this (v2 6: 30–60 s). Without the cap a 32×70 phone board waited 154 s and thinned to 46 cells
+   * in the measurement (8.2 wants > 50).
+   */
+  maxSeconds: 90,
   /** how long the faint streak travels before the seed sprouts */
   streakSeconds: 1.4,
   /** streak length in cells */
@@ -47,16 +67,16 @@ export const TOUCH = {
 };
 
 export const FX = {
-  /** ripple lifetime, seconds (6.3) */
-  rippleSeconds: 1.5,
-  /** ripple ring speed, css px per second */
-  rippleSpeed: 220,
+  /** rippleDuration, seconds (v2 6: 4). Was 1.5 */
+  rippleSeconds: 4,
+  /** ripple ring speed, css px per second. 220 → 70 so a 4 s ripple spreads about as far as the old one, slowly */
+  rippleSpeed: 70,
   /** ring width, css px */
   rippleWidth: 34,
-  /** refraction strength, css px */
-  rippleDistort: 7,
-  /** ring light */
-  rippleLight: 0.05,
+  /** rippleStrength: refraction, css px. 7 → 4: calmer water; Phase 2 reworks the tap */
+  rippleDistort: 4,
+  /** ring light. 0.05 → 0.02 */
+  rippleLight: 0.02,
   maxRipples: 8,
   /** wake samples kept and how long each lives, seconds. 24 → 48 with 12 px spacing: 24 only covered the last ~290 px of a drag */
   wakePoints: 48,
@@ -64,7 +84,7 @@ export const FX = {
   wakeSeconds: 1.6,
   /** wake light radius (css px) and strength. 16/0.07 → 22/0.18: the wake was invisible in captures */
   wakeRadius: 22,
-  wakeLight: 0.18,
+  wakeLight: 0.06,
   /** how far motes are pushed by the wake (css px) and over what radius */
   wakePush: 26,
   wakePushRadius: 70,
@@ -77,13 +97,13 @@ export const DEX = {
   clusterReach: 2,
   /** groups this large are ignored (4.3, fixed) */
   maxClusterCells: 80,
-  /** board scan interval in generations (4.3, fixed: 1 s at 5 gens/s) */
-  scanEveryGens: 5,
+  /** board scan interval in generations. 5 → 1: at 1 gen/s this keeps the 1 s scan of 4.3 */
+  scanEveryGens: 1,
   /** hit slop from the creature's bounding box, css px (4.4, fixed) */
   hitMouse: 16,
   hitTouch: 28,
-  /** undiscovered creatures pulse with this period, seconds (4.5) */
-  pulseSeconds: 3,
+  /** pulseDuration: undiscovered creatures breathe with this period, seconds (v2 10: 10–15). Was 3 */
+  pulseSeconds: 12,
   /** name label lifetime, seconds (4.5) */
   nameSeconds: 2.5,
   /** collected light flies to the dex over this long, ms */
@@ -189,55 +209,143 @@ export const RESIZE = {
 export const RENDER = {
   /** device pixel ratio cap (7.3, fixed) */
   maxPixelRatio: 2,
-  /** light points render at this fraction of the canvas (7.2) */
-  pointScale: 0.5,
-  /** bloom renders at this fraction of the canvas (7.2) */
-  bloomScale: 0.25,
-  /** max jitter from cell centre, as fraction of cell size (6.3) */
-  jitter: 0.15,
-  /** birth swell duration, seconds (6.3) */
-  birthSeconds: 0.2,
-  /** death sink duration, seconds (6.3) */
-  deathSeconds: 1.2,
-  /** sprite radius in cell sizes. 1.6→2.4: neighbours must melt together, or dense swarms read as a dot grid (6.1) */
-  spriteRadius: 2.4,
-  /** gaussian falloff of the point core (higher = tighter core).
-   * 12: sharp enough to read a creature's shape (stage 3), soft enough that swarms do not show a dot lattice (22 did, 6 smeared shapes) */
-  coreSharpness: 12.0,
-  /** brightness of a living point before tone mapping. 0.9→0.42: swarms blew out to white (6.1). 0.6 once the core got tighter */
-  pointGain: 0.6,
-  /** brightness of the death afterglow at its start */
-  afterglowGain: 0.55,
-  /** bloom strength in the composite */
-  bloomGain: 1.4,
-  /** how much the bloom lights the water itself */
-  waterLight: 0.35,
-  /** caustic shimmer strength (6.3: "ごく弱く") */
-  caustics: 0.035,
-  /** dither amplitude in 8-bit steps (6.3) */
+  /** dither amplitude in 8-bit steps: the dark gradients band without it */
   dither: 1.5,
-  /** drifting particle density per layer (far, near) */
-  particles: [0.6, 0.35] as const,
-  /** Canvas 2D fallback: alpha of a living point. 0.9→0.5: additive sprites blew out without tone mapping */
-  fallbackAlpha: 0.5,
-  /** exposure for the 1 - exp(-x) tone curve; keeps the screen from blowing out (6.1) */
-  exposure: 1.15,
+  /** Canvas 2D fallback: alpha of a fully lit cell */
+  fallbackAlpha: 0.32,
+  /** 8-bit targets cannot hold a slow exponential fade; stochastic rounding keeps the average right */
+  stochasticRounding: true,
+  /**
+   * Visual exposure eases down when the sea gets crowded (v2 6.2), so 30 s of tapping does not light the screen up.
+   * Above adaptDensity (share of live cells) brightness scales by 1 / (1 + adaptStrength × excess / adaptDensity).
+   */
+  adaptDensity: 0.05,
+  adaptStrength: 0.8,
+  /** how fast that exposure follows, seconds */
+  adaptSeconds: 6,
+  /**
+   * Long-lived cells settle to this share of full glow, easing between these ages (generations).
+   * Round 6: with every cell equally bright the still ash filled the screen like a petri dish; dimming it leaves
+   * the bright light to young, active swarms, so the eye has somewhere to go and most of the sea stays quiet.
+   */
+  elderGlow: 0.35,
+  elderDimAges: [12, 90] as const,
 };
 
-/** Cell colours by age (6.2, fixed values). */
-export const COLORS = {
-  seaDeep: '#02060F',
-  seaSurface: '#071A2E',
-  newborn: '#F2FBFF',
-  young: '#5FD9F2',
-  mature: '#4FCF9A',
-  elder: '#F0C36A',
-  afterglow: '#1B4F8F',
-  text: '#E6EEF5',
+export type StyleName = 'deep' | 'plankton' | 'fluid';
+
+/**
+ * The three looks compared in Phase 1 (v2 14). They differ in structure, not only colour:
+ * how visible single cells are, how wide and how sharp-edged the swarm field is, how long light lingers, and how the water moves.
+ * Every value is a starting point found by looking at captures; see docs/plans/yakou.md for the rounds.
+ */
+export interface Style {
+  /** coreIntensity: Layer 1, the faint light at each live cell (0 = no visible cells) */
+  coreIntensity: number;
+  /** core radius in cells */
+  coreRadius: number;
+  /** glowIntensity: Layer 2, the swarm light made from the density field */
+  glowIntensity: number;
+  /** densityRadius: blur of the swarm field, in cells. Larger joins neighbours into one body */
+  densityRadius: number;
   /**
-   * Blend knots in generations. Each pair is (start, end) of one smooth hand-over:
-   * newborn→young over 0.3–2 (was 0.5–3: busy swarms stayed white), young→mature over 10–20, mature→elder over 150–300.
-   * 6.2 names the colour at 0–1 / ~15 / ~150 / 300+; the knots keep each one dominant there.
+   * swarm edge: the field is shaped by smoothstep(edgeLow, edgeHigh, density). A narrow band gives a metaball outline.
+   * Blurred Life ash measures about 0.2–0.4 in a swarm, so edgeHigh sits around 0.3; at 0.7 the swarms never lit up (round 3).
    */
-  ageKnots: [0.3, 2, 10, 20, 150, 300] as const,
+  edgeLow: number;
+  edgeHigh: number;
+  /** bloomRadius: Layer 3, the faint light the swarm casts on the water, in cells */
+  bloomRadius: number;
+  waterIntensity: number;
+  /** birthTime: seconds for a new cell's light to rise (exponential; ~95% after this long) */
+  birthTime: number;
+  /** decayTime: seconds for a dead cell's light to fade (~95% gone after this long) */
+  decayTime: number;
+  /** particleCount: mote density as a share of the old one (v2 6: 10%) */
+  particleCount: number;
+  /** particleSpeed: as a share of the old drift speed (v2 6: 20%) */
+  particleSpeed: number;
+  /** currentStrength: how far the current carries the light, in cells. Hit tests use the same offset */
+  currentStrength: number;
+  /** currentSpeed: 1 = the base periods of 23 s and 37 s (v2 7.1: 15–40 s) */
+  currentSpeed: number;
+  /** ink: how much the field outline is warped by slow noise (0 = round) */
+  ink: number;
+  /** surface light from above (v2 7.2) */
+  surfaceLight: number;
+  /** exposure for the tone curve; brightest possible light is capped at maxLight luminance */
+  exposure: number;
+  maxLight: number;
+}
+
+export const STYLES: Record<StyleName, Style> = {
+  /**
+   * A: the quietest. Small tight swarms, almost no visible cells, nearly no water light, no motes.
+   * densityRadius 0.9 → 1.2 and a wider edge band: at 0.9 the field was barely blurred, each birth crossed the edge at once,
+   * and 10% of pixels changed every 250 ms while idle (3% for B) — the darkest look was the most restless
+   */
+  deep: {
+    coreIntensity: 0.05, coreRadius: 0.4,
+    glowIntensity: 0.5, densityRadius: 1.2, edgeLow: 0.06, edgeHigh: 0.36,
+    bloomRadius: 3, waterIntensity: 0.06,
+    birthTime: 1.5, decayTime: 5,
+    particleCount: 0, particleSpeed: 0.2,
+    currentStrength: 0.35, currentSpeed: 0.8, ink: 0,
+    surfaceLight: 0.4, exposure: 1.0, maxLight: 0.32,
+  },
+  /** B: noctiluca. Cells show as soft beads inside a teal body; the water around is lit; a few motes near the swarms */
+  plankton: {
+    coreIntensity: 0.42, coreRadius: 0.36,
+    glowIntensity: 0.42, densityRadius: 1.1, edgeLow: 0.1, edgeHigh: 0.36,
+    bloomRadius: 4, waterIntensity: 0.12,
+    birthTime: 1.5, decayTime: 5,
+    particleCount: 0.1, particleSpeed: 0.2,
+    currentStrength: 0.7, currentSpeed: 1, ink: 0.15,
+    surfaceLight: 0.8, exposure: 1.1, maxLight: 0.55,
+  },
+  /** C: light dissolving in water. No cells at all; a wide field with a warped ink edge; light lingers twice as long */
+  fluid: {
+    coreIntensity: 0, coreRadius: 0.4,
+    glowIntensity: 0.5, densityRadius: 1.5, edgeLow: 0.08, edgeHigh: 0.3,
+    bloomRadius: 4.5, waterIntensity: 0.1,
+    birthTime: 2.5, decayTime: 10,
+    particleCount: 0.05, particleSpeed: 0.15,
+    currentStrength: 1.1, currentSpeed: 0.7, ink: 0.6,
+    surfaceLight: 0.6, exposure: 1.0, maxLight: 0.5,
+  },
+};
+
+/** the look used without ?style= */
+export const DEFAULT_STYLE: StyleName = 'plankton';
+
+/**
+ * Palette (v2 5). Teal-centred, small hue range, gold only for the rare; nothing near white.
+ * The names below keep the old keys so the finale and the dex need no changes.
+ */
+export const COLORS = {
+  /** 深海 */
+  seaDeep: '#03131B',
+  /** 背景中間色 */
+  seaMid: '#05202A',
+  /** 水面付近 */
+  seaSurface: '#08303B',
+  /** 誕生時の光 */
+  newborn: '#79C7BD',
+  /** 若い生命 */
+  young: '#48AEA9',
+  /** 成熟した生命 */
+  mature: '#298E89',
+  /** 長寿の生命 */
+  elder: '#76B5A0',
+  /** 希少な生命: very old cells only, kept small */
+  rare: '#B5B98D',
+  /** 弱い残光 */
+  afterglow: '#124454',
+  /** UI文字 */
+  text: '#B9CFD1',
+  /**
+   * Age along the palette, in generations: newborn → young by 2, young → mature by 15, mature → elder by 150, elder → rare by 400.
+   * At 1 gen/s these are seconds, so colour changes are slow by themselves.
+   */
+  ageKnots: [2, 15, 150, 400] as const,
 };

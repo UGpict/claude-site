@@ -3,7 +3,7 @@
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { SIM } from '../src/config';
-import { Life } from '../src/sim/life';
+import { Life, gridSize } from '../src/sim/life';
 import { createRng } from '../src/sim/rng';
 import { SEED_PATTERNS, plant, populate } from '../src/sim/seeds';
 import { Tide, tideInterval } from '../src/sim/tide';
@@ -59,12 +59,15 @@ function measure(w: number, h: number): void {
   console.log(
     `\n${w}×${h} (${w * h} cells, tide every ${tideInterval(w * h).toFixed(1)} s), ${RUNS} runs × ${MINUTES} min\n` +
     `  alive            ${pct(alive / samples)}   (target 4–7%; spec measured 5.3%)\n` +
-    `  births / gen     ${(births / samples).toFixed(0)}   (spec ~230 on 160×90)\n` +
+    `  births / gen     ${(births / samples).toFixed(0)}\n` +
     `  age ≥ 300        ${pct(elder / samples)}   (spec ~15%)\n` +
     `  tap seed grows   R ${pct(grown.R[0] / grown.R[1])}, Pi ${pct(grown.Pi[0] / grown.Pi[1])}   (spec R 92%, Pi 95%)\n` +
     `  lowest alive     ${minAlive} cells`,
   );
 }
 
-it('160×90', () => measure(160, 90), 3_600_000);
-it('65×141 (390×844 phone)', () => measure(65, 141), 3_600_000);
+// the boards the two reference screens actually get (v2 6 changed the cell size; was 160×90 and 65×141)
+for (const [w, h] of [[1440, 900], [390, 844]] as const) {
+  const g = gridSize(w, h);
+  it(`${g.cols}×${g.rows} (${w}×${h})`, () => measure(g.cols, g.rows), 3_600_000);
+}

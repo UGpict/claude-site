@@ -154,7 +154,8 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   await page.click('.controls .gear');
   await page.click('.controls label');
   const g1 = await page.evaluate(() => window.__yakou.gensPerSecond());
-  add('reduce-motion', '7.5', g0 === 5 && g1 === 2, `${g0} → ${g1} gens/s`, '5 → 2');
+  // v2 6 slowed the sea from 5 to 1 gen/s; reduced motion halves it again (old criterion: 5 → 2)
+  add('reduce-motion', '7.5', g0 === 1 && g1 === 0.5, `${g0} → ${g1} gens/s`, '1 → 0.5');
   await page.click('.controls .restart');
   const armed = (await page.evaluate(() => window.__yakou.collected().length)) === 3;
   await page.click('.controls .restart');

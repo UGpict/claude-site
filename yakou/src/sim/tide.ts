@@ -24,7 +24,7 @@ export interface TideRun {
 
 /** Seconds between tides for a board of `cells` cells (3.3). */
 export function tideInterval(cells: number): number {
-  return TIDE.baseSeconds * Math.max(1, SIM.maxCells / cells);
+  return Math.min(TIDE.maxSeconds, TIDE.baseSeconds * Math.max(1, TIDE.referenceCells / cells));
 }
 
 /**

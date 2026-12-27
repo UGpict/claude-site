@@ -93,22 +93,20 @@ describe('age bookkeeping', () => {
   });
 });
 
-describe('grid size (spec 3.1)', () => {
-  it('caps at 14400 cells with square cells', () => {
-    const g = gridSize(1440, 900);
-    expect(g.cols * g.rows).toBeLessThanOrEqual(14400);
-    expect(g.cols * g.rows).toBeGreaterThan(14000);
-    expect(g.cols * g.cell).toBeGreaterThanOrEqual(1440 - 1e-6);
-    expect(g.rows * g.cell).toBeGreaterThanOrEqual(900 - 1e-6);
-    expect(gridSize(1600, 900)).toMatchObject({ cols: 160, rows: 90 });
-  });
-  it('uses w*h/36 on a phone', () => {
-    const g = gridSize(390, 844);
-    expect(g.cols * g.rows).toBeLessThanOrEqual(14400);
-    expect(Math.abs(g.cols * g.rows - Math.floor((390 * 844) / 36))).toBeLessThan(200);
-    // square cells covering the viewport
-    expect(g.cols * g.cell).toBeGreaterThanOrEqual(390 - 1e-6);
-    expect(g.rows * g.cell).toBeGreaterThanOrEqual(844 - 1e-6);
+// v2 6 replaced 3.1's w·h/36 (6 px cells) with cells of 12–18 css px. Old expectations: 151×95 at 1440×900, 65×141 on a phone.
+describe('grid size (v2 6: 12–18 px cells, square, covering the screen)', () => {
+  for (const [w, h] of [[1440, 900], [1600, 900], [390, 844], [1920, 1080], [360, 640]] as const) {
+    it(`${w}×${h}`, () => {
+      const g = gridSize(w, h);
+      expect(g.cell).toBeGreaterThanOrEqual(12);
+      expect(g.cell).toBeLessThanOrEqual(18);
+      expect(g.cols * g.rows).toBeLessThanOrEqual(14400);
+      expect(g.cols * g.cell).toBeGreaterThanOrEqual(w - 1e-6);
+      expect(g.rows * g.cell).toBeGreaterThanOrEqual(h - 1e-6);
+    });
+  }
+  it('1440×900 is 96×60', () => {
+    expect(gridSize(1440, 900)).toMatchObject({ cols: 96, rows: 60 });
   });
   it('resize keeps the centred overlap', () => {
     const a = new Life(40, 30);
