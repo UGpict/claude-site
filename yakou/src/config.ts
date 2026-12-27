@@ -134,6 +134,19 @@ export const FINALE = {
   otherKinds: [1, 2, 4, 5, 6, 7, 8, 9, 10] as readonly number[],
 };
 
+export const SOUND = {
+  master: 0.5,
+  /** drone partials (A1 and E2) and how they breathe */
+  droneHz: [55, 82.41] as readonly number[],
+  droneGain: 0.22,
+  droneCutoff: 420,
+  droneBreathHz: 0.07,
+  /** species notes: major pentatonic from A3, two and a half octaves for 12 species */
+  baseHz: 220,
+  noteGain: 0.18,
+  noteSeconds: 2.4,
+};
+
 export const SAVE = {
   /** localStorage key; every key of this piece starts with "yakou:" (7.4) */
   key: 'yakou:state',

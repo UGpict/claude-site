@@ -11,6 +11,8 @@ import { Guarantee, TOTAL, carryRadius, load, save, serialize, speciesCells, typ
 import { Hint } from './ui/hint';
 import { DexBar, flyToDex, showName } from './ui/dex-bar';
 import { Finale } from './scene/finale';
+import { Sound } from './audio/sound';
+import { Controls } from './ui/settings';
 
 // ---- parameters (7.6) ----
 const params = new URLSearchParams(location.search);
@@ -137,11 +139,32 @@ function collect(f: Found): void {
   const points = f.cells.map(([x, y]) => toCss(x, y));
   flyToDex(layer, points, dex.slotCenter(f.id), isReduced()).then(() => dex.refresh());
   live.textContent = `${sp.ja}（${sp.name}）を見つけた。${TOTAL}種のうち${collected.size}種め。`;
+  sound.collect(f.id);
   scan();
   renderer.upload(life, marks);
   persist();
   onCollected();
 }
+// ---- sound and settings (6.4, 6.5) ----
+const sound = new Sound();
+new Controls(ui, {
+  isReduced,
+  setReduced: (v) => { settings.reducedMotion = v === osReduced.matches ? null : v; persist(); },
+  toggleSound: () => sound.toggle(),
+  restart: () => {
+    collected.clear();
+    seen.clear();
+    dex.refresh();
+    life = new Life(cols, rows);
+    populate(life, rng);
+    scan();
+    renderer.upload(life, marks);
+    onCollected();
+    persist();
+    live.textContent = '新しい海になった。図鑑も空になった。';
+  },
+});
+
 function onCollected(): void {
   dex.finaleButton.hidden = collected.size < TOTAL;
 }
@@ -340,6 +363,8 @@ if (debug) {
     collected: () => [...collected].sort((a, b) => a - b),
     population: () => life.population(),
     fps: () => fps,
+    gensPerSecond: () => 1 / genPeriod(),
+    audio: () => ({ created: sound.created, on: sound.on }),
     firstFrameAt: () => firstFrameAt,
     finale: () => (finale ? { line: document.querySelector('.finale-panel .line')?.textContent ?? '', choices: !document.querySelector<HTMLElement>('.finale-panel .choices')!.hidden, oursAlive: finale.oursAlive() } : null),
   };

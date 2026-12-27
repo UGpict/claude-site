@@ -140,6 +140,35 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   add('finale-button', '5', btn && !btn11, `12 → ${btn ? 'shown' : 'hidden'}, 11 → ${btn11 ? 'shown' : 'hidden'}`, 'only at 12');
   await page.close();
 }
+// settings and sound: silent until pressed, reduce motion slows to 2 gens/s, restart clears the dex
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'dex=3&debug=1');
+  const before = await page.evaluate(() => window.__yakou.audio());
+  await page.click('.controls .sound');
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => window.__yakou.audio());
+  add('sound-silent-start', '6.5', !before.created && after.created && after.on, `before ${before.created ? 'created' : 'none'}, after ${after.on ? 'on' : 'off'}`, 'no audio until pressed');
+  const g0 = await page.evaluate(() => window.__yakou.gensPerSecond());
+  await page.click('.controls .gear');
+  await page.click('.controls label');
+  const g1 = await page.evaluate(() => window.__yakou.gensPerSecond());
+  add('reduce-motion', '7.5', g0 === 5 && g1 === 2, `${g0} → ${g1} gens/s`, '5 → 2');
+  await page.click('.controls .restart');
+  const armed = (await page.evaluate(() => window.__yakou.collected().length)) === 3;
+  await page.click('.controls .restart');
+  const cleared = await page.evaluate(() => window.__yakou.collected().length);
+  add('restart', '6.4', armed && cleared === 0, `asks first ${armed}, dex after ${cleared}`, 'asks once, then clears');
+  // keyboard: every control reachable with Tab
+  const names = [];
+  await page.focus('body');
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab');
+    names.push(await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName));
+  }
+  const ok = ['back', 'sound', 'gear'].every((n) => names.some((x) => String(x).includes(n)));
+  add('keyboard', '7.5', ok, ok ? 'back, sound, settings reachable' : names.join(','), 'Tab reaches every control');
+  await page.close();
+}
 add('page-errors', '—', errors.length === 0, errors.length ? errors.slice(0, 2).join(' / ') : 'none', 'none');
 
 await browser.close();
