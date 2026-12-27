@@ -15,13 +15,47 @@
   .hint { position: fixed; left: 0; right: 0; bottom: calc(96px + env(safe-area-inset-bottom)); margin: 0; text-align: center;
     font-size: 15px; letter-spacing: .3em; opacity: 0; transition: opacity 1.6s ease; pointer-events: none; text-shadow: 0 0 12px #02060F; }
   .hint.show { opacity: .82; }
-  body.capture .hint, body.capture .debug { display: none; }
+  body.capture .hint, body.capture .debug, body.capture #ui { display: none; }
+  #ui { transition: opacity 1.2s ease; }
+  body.idle #ui { opacity: 0; }
+  body.idle #ui:focus-within { opacity: 1; }
+  .back { position: fixed; left: 12px; top: 10px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 10px;
+    color: var(--text); opacity: .7; font-size: 14px; text-decoration: none; letter-spacing: .08em; }
+  .back:hover, .back:focus-visible { opacity: 1; }
+  :focus-visible { outline: 1px solid #5FD9F2; outline-offset: 2px; }
+  .dex { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  .dex ol { display: grid; grid-template-columns: repeat(12, 44px); margin: 0; padding: 0; list-style: none; }
+  .dex button { width: 44px; height: 44px; padding: 11px; border: 0; background: none; cursor: default; display: block; }
+  .dex button svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .dex button circle { fill: #5FD9F2; opacity: .16; }
+  .dex button.known { cursor: pointer; }
+  .dex button.known circle { fill: #F2FBFF; opacity: .9; filter: drop-shadow(0 0 .35px #5FD9F2) drop-shadow(0 0 1px #5FD9F2); }
+  .dex button.known:hover circle { fill: #F0C36A; }
+  .dex .card { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: min(300px, 86vw);
+    padding: 14px 16px; background: rgba(2,6,15,.88); border-top: 1px solid rgba(95,217,242,.35); font-size: 14px; line-height: 1.8; }
+  .dex .card p { margin: 0; }
+  .dex .card .name { font-size: 17px; letter-spacing: .1em; }
+  .dex .card .name span, .label span { margin-left: .6em; font-size: 12px; opacity: .7; letter-spacing: .04em; }
+  .dex .card .meta { font-size: 13px; opacity: .75; }
+  #layer { position: fixed; inset: 0; pointer-events: none; }
+  .label { position: absolute; margin: 0; transform: translate(-50%, -100%); white-space: nowrap; font-size: 15px; letter-spacing: .12em;
+    text-shadow: 0 0 10px #02060F, 0 0 4px #02060F; }
+  .label.small { font-size: 13px; opacity: .8; }
+  .mote { position: absolute; width: 7px; height: 7px; border-radius: 50%; transform: translate(-50%, -50%);
+    background: radial-gradient(circle, #F2FBFF 0 30%, rgba(95,217,242,.6) 55%, rgba(95,217,242,0) 72%); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (max-width: 560px) { .dex ol { grid-template-columns: repeat(6, 44px); } }
   .debug { position: fixed; left: 8px; top: 8px; margin: 0; z-index: 9; font: 12px/1.5 ui-monospace, monospace; color: #E6EEF5; background: rgba(2,6,15,.7); padding: 6px 8px; pointer-events: none; }
 </style>
 </head>
 <body>
 <canvas id="sea" aria-label="夜の海。光の群れが動いている。"></canvas>
+<div id="layer" aria-hidden="true"></div>
 <p class="hint" id="hint">水面にふれる</p>
+<div id="ui">
+  <a class="back" href="/portfolio/">← 伊藤大智</a>
+</div>
+<p class="sr" id="live" aria-live="polite"></p>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

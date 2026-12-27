@@ -9,7 +9,8 @@
     "test": "vitest run tests",
     "typecheck": "tsc --noEmit",
     "shots": "node scripts/shots.mjs",
-    "measure": "vitest run measure --silent=false"
+    "measure": "vitest run measure --silent=false",
+    "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.1",

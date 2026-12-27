@@ -72,6 +72,46 @@ export const FX = {
   tideLight: 0.16,
 };
 
+export const DEX = {
+  /** cells within this Chebyshev distance belong to one group (4.3, fixed) */
+  clusterReach: 2,
+  /** groups this large are ignored (4.3, fixed) */
+  maxClusterCells: 80,
+  /** board scan interval in generations (4.3, fixed: 1 s at 5 gens/s) */
+  scanEveryGens: 5,
+  /** hit slop from the creature's bounding box, css px (4.4, fixed) */
+  hitMouse: 16,
+  hitTouch: 28,
+  /** undiscovered creatures pulse with this period, seconds (4.5) */
+  pulseSeconds: 3,
+  /** name label lifetime, seconds (4.5) */
+  nameSeconds: 2.5,
+  /** collected light flies to the dex over this long, ms */
+  flyMs: 1300,
+  /** guarantee (4.2): when the tide starts carrying each rare creature, and how often it repeats */
+  guarantee: {
+    beaconAfterSeconds: 180,
+    lwssAfterSeconds: 240,
+    lwssAfterCollected: 10,
+    pulsarAfterSeconds: 360,
+    pulsarAfterCollected: 11,
+    repeatSeconds: 40,
+    clearBeacon: 6,
+    clearLwss: 6,
+    clearPulsar: 12,
+  },
+};
+
+export const SAVE = {
+  /** localStorage key; every key of this piece starts with "yakou:" (7.4) */
+  key: 'yakou:state',
+  version: 1,
+  /** autosave interval, seconds (7.4) */
+  everySeconds: 30,
+  /** restored cells get this age: the saved board keeps one bit per cell, so true ages are lost */
+  restoredAge: 150,
+};
+
 export const RESIZE = {
   /**
    * Height changes below this fraction keep the grid (mobile address bar, 3.1).

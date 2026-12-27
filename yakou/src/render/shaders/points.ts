@@ -13,6 +13,7 @@ uniform float uPhase;   // seconds since the last generation
 uniform float uGenPeriod;
 uniform float uBirth, uDeath, uJitter, uRadius, uGain, uAfterGain;
 uniform vec3 uAfterglow;
+uniform float uPulse;    // 0..1, slow breathing for undiscovered creatures
 in vec2 aCorner;
 out vec2 vUv;
 out vec3 vColor;
@@ -32,6 +33,11 @@ void main() {
     float swell = age < 0.5 ? smoothstep(0.0, uBirth, uPhase) : 1.0;
     size = mix(0.35, 1.0, swell);
     intensity = uGain * mix(0.5, 1.0, swell);
+    // undiscovered creatures: the outline of light breathes (4.5)
+    float mark = s.a * uPulse;
+    intensity *= 1.0 + mark * 1.1;
+    size *= 1.0 + mark * 0.35;
+    col = mix(col, vec3(0.95, 0.99, 1.0), mark * 0.25);
   } else {
     if (dead > 250.0) { hide(); return; }
     float td = (dead - 1.0) * uGenPeriod + uPhase;

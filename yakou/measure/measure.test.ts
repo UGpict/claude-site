@@ -1,6 +1,7 @@
 // Reproduces the measurements of spec 3.4. Not part of `npm test`; run with `npm run measure`.
 // RUNS and MINUTES can be lowered through env for a quick look: RUNS=8 MINUTES=10 npm run measure
 import { it } from 'vitest';
+import { writeFileSync } from 'node:fs';
 import { SIM } from '../src/config';
 import { Life } from '../src/sim/life';
 import { createRng } from '../src/sim/rng';
@@ -11,6 +12,8 @@ const RUNS = Number(process.env.RUNS ?? 40);
 const MINUTES = Number(process.env.MINUTES ?? 30);
 const GENS = MINUTES * 60 * SIM.gensPerSecond;
 const DT = 1 / SIM.gensPerSecond;
+
+const results: Record<string, unknown> = {};
 
 function measure(w: number, h: number): void {
   let alive = 0, births = 0, elder = 0, samples = 0;
@@ -47,6 +50,11 @@ function measure(w: number, h: number): void {
       }
     }
   }
+  results[`${w}x${h}`] = {
+    alive: alive / samples, births: births / samples, elder: elder / samples,
+    tapR: grown.R[0] / grown.R[1], tapPi: grown.Pi[0] / grown.Pi[1], minAlive, runs: RUNS, minutes: MINUTES,
+  };
+  if (process.env.MEASURE_OUT) writeFileSync(process.env.MEASURE_OUT, JSON.stringify(results, null, 2));
   const pct = (v: number): string => `${(v * 100).toFixed(1)}%`;
   console.log(
     `\n${w}×${h} (${w * h} cells, tide every ${tideInterval(w * h).toFixed(1)} s), ${RUNS} runs × ${MINUTES} min\n` +

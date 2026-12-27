@@ -24,7 +24,7 @@ export class PointsPass {
     this.u = uniforms(gl, this.prog, [
       'uState', 'uGrid', 'uView', 'uOffset', 'uCell', 'uPhase', 'uGenPeriod', 'uBirth', 'uDeath', 'uJitter',
       'uRadius', 'uGain', 'uAfterGain', 'uAfterglow', 'uSharp',
-      'uNewborn', 'uYoung', 'uMature', 'uElder', 'uAgeKnots0', 'uAgeKnots1',
+      'uNewborn', 'uYoung', 'uMature', 'uElder', 'uAgeKnots0', 'uAgeKnots1', 'uPulse',
     ]);
     const vao = gl.createVertexArray();
     const buf = gl.createBuffer();
@@ -39,7 +39,7 @@ export class PointsPass {
     gl.bindVertexArray(null);
   }
 
-  draw(target: Target, state: WebGLTexture, v: GridView, phase: number, genPeriod: number): void {
+  draw(target: Target, state: WebGLTexture, v: GridView, phase: number, genPeriod: number, pulse: number): void {
     const gl = this.gl, u = this.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
     gl.viewport(0, 0, target.w, target.h);
@@ -64,6 +64,7 @@ export class PointsPass {
     gl.uniform1f(u.uGain!, RENDER.pointGain);
     gl.uniform1f(u.uAfterGain!, RENDER.afterglowGain);
     gl.uniform1f(u.uSharp!, RENDER.coreSharpness);
+    gl.uniform1f(u.uPulse!, pulse);
     gl.uniform3fv(u.uAfterglow!, hexToRgb(COLORS.afterglow));
     gl.uniform3fv(u.uNewborn!, hexToRgb(COLORS.newborn));
     gl.uniform3fv(u.uYoung!, hexToRgb(COLORS.young));

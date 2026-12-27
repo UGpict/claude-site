@@ -1,4 +1,4 @@
-import { COLORS, FX, RENDER } from '../config';
+import { COLORS, DEX, FX, RENDER } from '../config';
 import type { Life } from '../sim/life';
 import { createTarget, deleteTarget, floatTargetsWork, hexToRgb, type Target } from './gl';
 import { BloomPass } from './passes/bloom';
@@ -15,8 +15,8 @@ export interface Renderer {
   /** canvas backing size in device px */
   resize(deviceW: number, deviceH: number): void;
   setGrid(view: GridView): void;
-  /** send the board after a generation */
-  upload(life: Life): void;
+  /** send the board after a generation; marks flag cells of undiscovered creatures */
+  upload(life: Life, marks?: Uint8Array | null): void;
   draw(time: number, phase: number, genPeriod: number, fx: Effects): void;
 }
 
@@ -35,6 +35,7 @@ class GLRenderer implements Renderer {
   private view: GridView | null = null;
   private buf = new Uint8Array(0);
   private last: Life | null = null;
+  private marks: Uint8Array | null = null;
   private devW = 1;
   private devH = 1;
   private lost = false;
@@ -49,7 +50,7 @@ class GLRenderer implements Renderer {
       this.init();
       this.resize(this.devW, this.devH);
       if (this.view) this.setGrid(this.view);
-      if (this.last) this.upload(this.last);
+      if (this.last) this.upload(this.last, this.marks);
     });
   }
 
@@ -89,12 +90,13 @@ class GLRenderer implements Renderer {
     this.buf = new Uint8Array(view.cols * view.rows * 4);
   }
 
-  upload(life: Life): void {
+  upload(life: Life, marks: Uint8Array | null = null): void {
     this.last = life;
+    this.marks = marks;
     if (this.lost || !this.state || !this.view) return;
     if (life.w !== this.view.cols || life.h !== this.view.rows) return;
     const gl = this.gl;
-    packState(life, this.buf);
+    packState(life, this.buf, marks);
     gl.bindTexture(gl.TEXTURE_2D, this.state);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, life.w, life.h, gl.RGBA, gl.UNSIGNED_BYTE, this.buf);
@@ -102,7 +104,7 @@ class GLRenderer implements Renderer {
 
   draw(time: number, phase: number, genPeriod: number, fx: Effects): void {
     if (this.lost || !this.state || !this.view || !this.tPoints || !this.tA || !this.tB) return;
-    this.points.draw(this.tPoints, this.state, this.view, phase, genPeriod);
+    this.points.draw(this.tPoints, this.state, this.view, phase, genPeriod, pulse(time));
     this.bloom.draw(this.tPoints, this.tA, this.tB);
     this.composite.draw(this.tPoints, this.tA, this.devW, this.devH, this.view.cssW, this.view.cssH, time, fx);
   }
@@ -141,7 +143,8 @@ class Canvas2DRenderer implements Renderer {
     this.dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth || this.canvas.width);
   }
   setGrid(view: GridView): void { this.view = view; }
-  upload(life: Life): void { this.life = life; }
+  upload(life: Life, marks: Uint8Array | null = null): void { this.life = life; this.marks = marks; }
+  private marks: Uint8Array | null = null;
 
   draw(time: number, phase: number, genPeriod: number, fx: Effects): void {
     const g = this.g, v = this.view, life = this.life;
@@ -160,7 +163,8 @@ class Canvas2DRenderer implements Renderer {
       const px = (v.offsetX + (x + 0.5 + jx) * v.cell) * s, py = (v.offsetY + (y + 0.5 + jy) * v.cell) * s;
       if (life.cells[i]) {
         const a = life.age[i]!;
-        g.globalAlpha = RENDER.fallbackAlpha * (a === 0 ? Math.min(1, phase / RENDER.birthSeconds) : 1);
+        const mark = this.marks && this.marks[i] ? pulse(time) : 0;
+        g.globalAlpha = Math.min(1, RENDER.fallbackAlpha * (a === 0 ? Math.min(1, phase / RENDER.birthSeconds) : 1) * (1 + mark));
         const sp = this.sprites[Math.min(15, Math.round(Math.sqrt(Math.min(a, 300) / 300) * 15))]!;
         g.drawImage(sp, px - size / 2, py - size / 2, size, size);
       } else {
@@ -186,6 +190,11 @@ class Canvas2DRenderer implements Renderer {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
+}
+
+/** 0..1 breathing on DEX.pulseSeconds (4.5). */
+function pulse(time: number): number {
+  return 0.5 - 0.5 * Math.cos((time / DEX.pulseSeconds) * Math.PI * 2);
 }
 
 function mixStops(stops: [number, string][], age: number): [number, number, number] {
