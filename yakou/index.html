@@ -7,7 +7,10 @@
 <meta name="description" content="ライフゲームで動く夜の海を、触って、眺めて、生き物を見つける。">
 <meta name="author" content="伊藤大智">
 <meta name="theme-color" content="#02060F">
+<link rel="preload" href="%BASE_URL%fonts/zen-kaku-gothic-new-subset.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  @font-face { font-family: "Zen Kaku Gothic New"; src: url("%BASE_URL%fonts/zen-kaku-gothic-new-subset.woff2") format("woff2");
+    font-weight: 400; font-display: swap; }
   html, body { margin: 0; height: 100%; background: #02060F; overflow: hidden; }
   #sea, canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   :root { --text: #E6EEF5; }

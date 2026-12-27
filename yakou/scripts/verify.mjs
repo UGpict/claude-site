@@ -169,6 +169,15 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   add('keyboard', '7.5', ok, ok ? 'back, sound, settings reachable' : names.join(','), 'Tab reaches every control');
   await page.close();
 }
+// font: the subset is served from this site and actually used (6.4)
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'debug=1');
+  await page.evaluate(() => document.fonts.ready);
+  const used = await page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Zen Kaku Gothic New') && f.status === 'loaded'));
+  const kb = statSync(resolve('public/fonts/zen-kaku-gothic-new-subset.woff2')).size / 1024;
+  add('font-subset', '6.4', used && kb < 120, `${used ? 'loaded' : 'not loaded'}, ${kb.toFixed(1)} KB`, 'self-hosted subset in use');
+  await page.close();
+}
 add('page-errors', '—', errors.length === 0, errors.length ? errors.slice(0, 2).join(' / ') : 'none', 'none');
 
 await browser.close();

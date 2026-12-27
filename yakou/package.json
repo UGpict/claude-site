@@ -13,6 +13,7 @@
     "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
+    "@fontsource/zen-kaku-gothic-new": "^6.0.0",
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
