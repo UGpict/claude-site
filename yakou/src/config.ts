@@ -1,0 +1,90 @@
+// Every tunable number lives here. Note why when you change one.
+
+export const SIM = {
+  /** generations per second (spec 3.1, fixed). Never raise: Blinker would flash faster than 2.5/s (7.5). */
+  gensPerSecond: 5,
+  /** generations per second when motion is reduced (7.5, fixed) */
+  gensPerSecondReduced: 2,
+  /** at most this many generations per animation frame (3.1, fixed) */
+  maxGensPerFrame: 2,
+  /** cell budget: min(maxCells, w*h/cssPxPerCell) (3.1, fixed) */
+  maxCells: 14400,
+  cssPxPerCell: 36,
+  /** consecutive-alive counter saturates here (Uint16) */
+  ageCap: 65535,
+  /** generations-since-death counter saturates here (Uint8) */
+  deadCap: 255,
+};
+
+export const SEEDS = {
+  /** seeds placed at start (3.2, fixed) */
+  initialCount: 14,
+  /** generations run before the first frame (3.2, fixed) */
+  warmupGens: 60,
+  /** clear this radius before planting (3.2, fixed) */
+  clearRadius: 4,
+};
+
+export const RESIZE = {
+  /**
+   * Height changes below this fraction keep the grid (mobile address bar, 3.1).
+   * 0.2: iOS Safari's bar collapse is ~10% of an 844px viewport.
+   */
+  ignoreHeightFraction: 0.2,
+};
+
+export const RENDER = {
+  /** device pixel ratio cap (7.3, fixed) */
+  maxPixelRatio: 2,
+  /** light points render at this fraction of the canvas (7.2) */
+  pointScale: 0.5,
+  /** bloom renders at this fraction of the canvas (7.2) */
+  bloomScale: 0.25,
+  /** max jitter from cell centre, as fraction of cell size (6.3) */
+  jitter: 0.15,
+  /** birth swell duration, seconds (6.3) */
+  birthSeconds: 0.2,
+  /** death sink duration, seconds (6.3) */
+  deathSeconds: 1.2,
+  /** sprite radius in cell sizes. 1.6→2.4: neighbours must melt together, or dense swarms read as a dot grid (6.1) */
+  spriteRadius: 2.4,
+  /** gaussian falloff of the point core (higher = tighter core).
+   * 12: sharp enough to read a creature's shape (stage 3), soft enough that swarms do not show a dot lattice (22 did, 6 smeared shapes) */
+  coreSharpness: 12.0,
+  /** brightness of a living point before tone mapping. 0.9→0.42: swarms blew out to white (6.1). 0.6 once the core got tighter */
+  pointGain: 0.6,
+  /** brightness of the death afterglow at its start */
+  afterglowGain: 0.55,
+  /** bloom strength in the composite */
+  bloomGain: 1.4,
+  /** how much the bloom lights the water itself */
+  waterLight: 0.35,
+  /** caustic shimmer strength (6.3: "ごく弱く") */
+  caustics: 0.035,
+  /** dither amplitude in 8-bit steps (6.3) */
+  dither: 1.5,
+  /** drifting particle density per layer (far, near) */
+  particles: [0.6, 0.35] as const,
+  /** Canvas 2D fallback: alpha of a living point. 0.9→0.5: additive sprites blew out without tone mapping */
+  fallbackAlpha: 0.5,
+  /** exposure for the 1 - exp(-x) tone curve; keeps the screen from blowing out (6.1) */
+  exposure: 1.15,
+};
+
+/** Cell colours by age (6.2, fixed values). */
+export const COLORS = {
+  seaDeep: '#02060F',
+  seaSurface: '#071A2E',
+  newborn: '#F2FBFF',
+  young: '#5FD9F2',
+  mature: '#4FCF9A',
+  elder: '#F0C36A',
+  afterglow: '#1B4F8F',
+  text: '#E6EEF5',
+  /**
+   * Blend knots in generations. Each pair is (start, end) of one smooth hand-over:
+   * newborn→young over 0.3–2 (was 0.5–3: busy swarms stayed white), young→mature over 10–20, mature→elder over 150–300.
+   * 6.2 names the colour at 0–1 / ~15 / ~150 / 300+; the knots keep each one dominant there.
+   */
+  ageKnots: [0.3, 2, 10, 20, 150, 300] as const,
+};
