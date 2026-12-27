@@ -12,6 +12,6 @@ export default defineConfig({
     assetsInlineLimit: 0,
   },
   test: {
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.ts', 'measure/**/*.test.ts'],
   },
 });

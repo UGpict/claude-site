@@ -1,10 +1,11 @@
-import { COLORS, RENDER } from '../config';
+import { COLORS, FX, RENDER } from '../config';
 import type { Life } from '../sim/life';
 import { createTarget, deleteTarget, floatTargetsWork, hexToRgb, type Target } from './gl';
 import { BloomPass } from './passes/bloom';
 import { CompositePass } from './passes/composite';
 import { PointsPass, type GridView } from './passes/points';
 import { packState } from './state';
+import type { Effects } from './effects';
 
 export type { GridView };
 
@@ -16,7 +17,7 @@ export interface Renderer {
   setGrid(view: GridView): void;
   /** send the board after a generation */
   upload(life: Life): void;
-  draw(time: number, phase: number, genPeriod: number): void;
+  draw(time: number, phase: number, genPeriod: number, fx: Effects): void;
 }
 
 /** WebGL2 renderer, with context-loss recovery (7.2). */
@@ -99,11 +100,11 @@ class GLRenderer implements Renderer {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, life.w, life.h, gl.RGBA, gl.UNSIGNED_BYTE, this.buf);
   }
 
-  draw(time: number, phase: number, genPeriod: number): void {
+  draw(time: number, phase: number, genPeriod: number, fx: Effects): void {
     if (this.lost || !this.state || !this.view || !this.tPoints || !this.tA || !this.tB) return;
     this.points.draw(this.tPoints, this.state, this.view, phase, genPeriod);
     this.bloom.draw(this.tPoints, this.tA, this.tB);
-    this.composite.draw(this.tPoints, this.tA, this.devW, this.devH, time);
+    this.composite.draw(this.tPoints, this.tA, this.devW, this.devH, this.view.cssW, this.view.cssH, time, fx);
   }
 }
 
@@ -142,7 +143,7 @@ class Canvas2DRenderer implements Renderer {
   setGrid(view: GridView): void { this.view = view; }
   upload(life: Life): void { this.life = life; }
 
-  draw(_time: number, phase: number, genPeriod: number): void {
+  draw(time: number, phase: number, genPeriod: number, fx: Effects): void {
     const g = this.g, v = this.view, life = this.life;
     const W = this.canvas.width, H = this.canvas.height;
     const grd = g.createLinearGradient(0, 0, 0, H);
@@ -170,6 +171,17 @@ class Canvas2DRenderer implements Renderer {
         g.globalAlpha = (1 - k) * (1 - k) * 0.6;
         g.drawImage(this.afterglow, px - size / 2, py - size / 2, size, size);
       }
+    }
+    // ripples as thin rings; no refraction in the fallback
+    g.lineWidth = 1.5 * s;
+    for (const r of fx.ripples) {
+      const a = (time - r.t0) / FX.rippleSeconds;
+      if (a < 0 || a > 1) continue;
+      g.globalAlpha = (1 - a) * (1 - a) * 0.5;
+      g.strokeStyle = COLORS.young;
+      g.beginPath();
+      g.arc(r.x * s, r.y * s, a * FX.rippleSeconds * FX.rippleSpeed * s, 0, Math.PI * 2);
+      g.stroke();
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';

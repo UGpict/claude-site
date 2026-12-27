@@ -10,11 +10,18 @@
 <style>
   html, body { margin: 0; height: 100%; background: #02060F; overflow: hidden; }
   #sea, canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  :root { --text: #E6EEF5; }
+  body { color: var(--text); font-family: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; }
+  .hint { position: fixed; left: 0; right: 0; bottom: calc(96px + env(safe-area-inset-bottom)); margin: 0; text-align: center;
+    font-size: 15px; letter-spacing: .3em; opacity: 0; transition: opacity 1.6s ease; pointer-events: none; text-shadow: 0 0 12px #02060F; }
+  .hint.show { opacity: .82; }
+  body.capture .hint, body.capture .debug { display: none; }
   .debug { position: fixed; left: 8px; top: 8px; margin: 0; z-index: 9; font: 12px/1.5 ui-monospace, monospace; color: #E6EEF5; background: rgba(2,6,15,.7); padding: 6px 8px; pointer-events: none; }
 </style>
 </head>
 <body>
 <canvas id="sea" aria-label="夜の海。光の群れが動いている。"></canvas>
+<p class="hint" id="hint">水面にふれる</p>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

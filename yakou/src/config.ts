@@ -25,6 +25,53 @@ export const SEEDS = {
   clearRadius: 4,
 };
 
+export const TIDE = {
+  /** seconds between tides on a full 14400-cell board (3.3); stretched on smaller boards. Tune by measurement (3.4). */
+  baseSeconds: 10,
+  /** how long the faint streak travels before the seed sprouts */
+  streakSeconds: 1.4,
+  /** streak length in cells */
+  streakLengthCells: 30,
+};
+
+export const TOUCH = {
+  /** seeds per second; extra taps only ripple (2, fixed) */
+  maxPlantsPerSecond: 4,
+  /** a press that moves less than this (css px) and ends within tapMs is a tap */
+  tapSlop: 10,
+  tapMs: 400,
+  /** UI fades into viewing mode after this long without input (2, fixed) */
+  idleSeconds: 8,
+  /** the hint appears after this many seconds (2: 3–10 s) */
+  hintDelaySeconds: 3,
+};
+
+export const FX = {
+  /** ripple lifetime, seconds (6.3) */
+  rippleSeconds: 1.5,
+  /** ripple ring speed, css px per second */
+  rippleSpeed: 220,
+  /** ring width, css px */
+  rippleWidth: 34,
+  /** refraction strength, css px */
+  rippleDistort: 7,
+  /** ring light */
+  rippleLight: 0.05,
+  maxRipples: 8,
+  /** wake samples kept and how long each lives, seconds. 24 → 48 with 12 px spacing: 24 only covered the last ~290 px of a drag */
+  wakePoints: 48,
+  wakeSpacing: 12,
+  wakeSeconds: 1.6,
+  /** wake light radius (css px) and strength. 16/0.07 → 22/0.18: the wake was invisible in captures */
+  wakeRadius: 22,
+  wakeLight: 0.18,
+  /** how far motes are pushed by the wake (css px) and over what radius */
+  wakePush: 26,
+  wakePushRadius: 70,
+  /** tide streak brightness. 0.06 → 0.16: the streak was invisible in captures; still fainter than any creature */
+  tideLight: 0.16,
+};
+
 export const RESIZE = {
   /**
    * Height changes below this fraction keep the grid (mobile address bar, 3.1).
