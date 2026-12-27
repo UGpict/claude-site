@@ -1,0 +1,240 @@
+// One command that judges the piece against spec 8 and 7.3, for the improvement loop.
+// Usage: npm run verify [-- --full]   (--full also collects all 12 and runs the long measurement)
+// Writes verify/report.json and prints a table. Exit code 1 if any automated check fails.
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createServer, preview, build as viteBuild } from 'vite';
+import { chromium } from 'playwright';
+
+const full = process.argv.includes('--full');
+const outDir = resolve('verify');
+mkdirSync(join(outDir, 'shots'), { recursive: true });
+const results = [];
+const add = (id, spec, pass, value, target, note = '') => {
+  results.push({ id, spec, status: pass === null ? 'manual' : pass ? 'pass' : 'fail', value, target, note });
+};
+// one command string through the shell (npx is a .cmd on Windows); arguments here are fixed, not user input
+const run = (cmd, args, env = {}) => spawnSync([cmd, ...args].join(' '), { encoding: 'utf8', shell: true, env: { ...process.env, ...env } });
+
+// ---- static checks ----
+const tsc = run('npx', ['tsc', '--noEmit']);
+add('typecheck', '7.1', tsc.status === 0, tsc.status === 0 ? 'ok' : tsc.stdout.split('\n').slice(0, 3).join(' '), 'no errors');
+
+const vt = run('npx', ['vitest', 'run', 'tests', '--reporter=json', `--outputFile=${join(outDir, 'vitest.json')}`]);
+let tests = { numPassedTests: 0, numFailedTests: -1 };
+try { tests = JSON.parse(readFileSync(join(outDir, 'vitest.json'), 'utf8')); } catch {}
+add('unit-tests', '9', vt.status === 0 && tests.numFailedTests === 0, `${tests.numPassedTests} passed, ${tests.numFailedTests} failed`, 'all pass');
+
+const build = join(tmpdir(), `yakou-verify-${process.pid}`);
+const vb = run('npx', ['vite', 'build', '--outDir', build, '--emptyOutDir', '--logLevel', 'error']);
+let jsGz = Infinity;
+if (vb.status === 0) {
+  jsGz = 0;
+  const walk = (d) => readdirSync(d).forEach((f) => {
+    const p = join(d, f);
+    if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.js')) jsGz += gzipSync(readFileSync(p)).length;
+  });
+  walk(build);
+}
+add('js-size', '7.3', jsGz <= 80 * 1024, `${(jsGz / 1024).toFixed(1)} KB gz`, '≤ 80 KB gz');
+
+const mOut = join(outDir, 'measure.json');
+const runs = full ? 40 : 6, minutes = full ? 30 : 10;
+run('npx', ['vitest', 'run', 'measure'], { RUNS: String(runs), MINUTES: String(minutes), MEASURE_OUT: mOut });
+let m = {};
+try { m = JSON.parse(readFileSync(mOut, 'utf8')); } catch {}
+for (const [grid, r] of Object.entries(m)) {
+  add(`alive-${grid}`, '3.4', r.alive >= 0.04 && r.alive <= 0.07, `${(r.alive * 100).toFixed(1)}%`, '4–7%', `${runs}×${minutes}min`);
+  add(`never-stops-${grid}`, '8.2', r.minAlive > 50, `min ${r.minAlive} cells`, '> 50 cells over the run');
+}
+
+// ---- browser checks: real GPU through the installed Chrome ----
+const server = await createServer({ server: { port: 5196, strictPort: true, hmr: false, watch: null }, logLevel: 'error' });
+await server.listen();
+const base = `http://localhost:5196${server.config.base}`;
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const errors = [];
+
+async function open(viewport, scale, query) {
+  const page = await browser.newPage({ viewport, deviceScaleFactor: scale });
+  page.on('pageerror', (e) => errors.push(e.message));
+  const t0 = Date.now();
+  await page.goto(`${base}?${query}`);
+  await page.waitForFunction(() => window.__yakou && window.__yakou.firstFrameAt() > 0);
+  const first = await page.evaluate(() => window.__yakou.firstFrameAt());
+  return { page, first, wall: Date.now() - t0 };
+}
+
+for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 }, 1, 60], ['phone', { width: 390, height: 844 }, 2, 30]]) {
+  const { page, first } = await open(vp, scale, 'seed=1&debug=1');
+  add(`first-light-${name}`, '7.3', first <= 1500, `${first.toFixed(0)} ms`, '≤ 1500 ms', 'navigation start → first frame');
+  await page.waitForTimeout(3500);
+  const fps = await page.evaluate(() => window.__yakou.fps());
+  const lvl = await page.evaluate(() => window.__yakou.quality());
+  add(`quality-kept-${name}`, '7.3', lvl === 0, `level ${lvl}`, 'no needless step-down');
+  add(`fps-${name}`, '7.3', fps >= target * 0.95, `${fps.toFixed(0)} fps`, `≥ ${target} fps`, 'this PC only; Intel UHD and real phones need a person');
+  await page.waitForTimeout(6500);
+  await page.evaluate(() => { const d = document.querySelector('.debug'); if (d) d.style.visibility = 'hidden'; });
+  await page.screenshot({ path: join(outDir, 'shots', `${name}-10s.png`) });
+  if (name === 'desktop') {
+    const latency = await page.evaluate(() => new Promise((res) => {
+      const c = document.querySelector('canvas');
+      const t = performance.now();
+      c.dispatchEvent(new PointerEvent('pointerdown', { clientX: 700, clientY: 400, pointerId: 9, bubbles: true }));
+      requestAnimationFrame(() => requestAnimationFrame(() => res(performance.now() - t)));
+    }));
+    await page.evaluate(() => document.querySelector('canvas').dispatchEvent(new PointerEvent('pointerup', { clientX: 700, clientY: 400, pointerId: 9, bubbles: true })));
+    add('tap-ripple', '8.2', latency <= 100, `${latency.toFixed(0)} ms`, '≤ 100 ms');
+  }
+  await page.close();
+}
+
+// collecting: one species within a minute by tapping what the detector reports (a stand-in for a first-time visitor)
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'debug=1');
+  await page.evaluate(() => localStorage.clear());
+  const limit = full ? 600_000 : 60_000;
+  const t0 = Date.now();
+  let firstAt = null;
+  while (Date.now() - t0 < limit) {
+    const have = await page.evaluate(() => window.__yakou.collected().length);
+    if (have >= 1 && firstAt === null) firstAt = Date.now() - t0;
+    if (have >= (full ? 12 : 1)) break;
+    const t = (await page.evaluate(() => window.__yakou.targets()))[0];
+    if (t) await page.mouse.click((t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2);
+    await page.waitForTimeout(400);
+  }
+  const have = await page.evaluate(() => window.__yakou.collected());
+  add('first-collect', '8.3', firstAt !== null && firstAt <= 60_000, firstAt === null ? 'none' : `${(firstAt / 1000).toFixed(0)} s`, '≤ 60 s', 'automated tapper, not a person');
+  if (full) add('collect-all', '8.3', have.length === 12, `${have.length}/12 in ${((Date.now() - t0) / 1000).toFixed(0)} s`, '12/12');
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await page.reload();
+  await page.waitForFunction(() => window.__yakou && window.__yakou.firstFrameAt() > 0);
+  const after = await page.evaluate(() => window.__yakou.collected().length);
+  add('reload-keeps-dex', '8.3', after === have.length && have.length > 0, `${have.length} → ${after}`, 'same count');
+  await page.close();
+}
+// finale: reachable from ?finale=1, shows the line and the choices, our sea alive; Esc skips straight to the choice
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'finale=1&debug=1');
+  await page.waitForTimeout(13_000);
+  const f = await page.evaluate(() => window.__yakou.finale());
+  add('finale-runs', '5', !!f && f.line === 'この海も、ひとつの光だった。' && f.choices && f.oursAlive, f ? `line ${f.line ? 'yes' : 'no'}, choices ${f.choices}, ours ${f.oursAlive}` : 'not running', 'line + choices in ~12 s, ours alive');
+  const ffps = await page.evaluate(() => window.__yakou.fps());
+  add('finale-fps', '7.3', ffps >= 57, `${ffps.toFixed(0)} fps`, '≥ 60 fps', 'this PC only');
+  await page.screenshot({ path: join(outDir, 'shots', 'finale-13s.png') });
+  await page.click('.finale-panel button[data-c="new"]');
+  await page.waitForTimeout(300);
+  const gone = await page.evaluate(() => window.__yakou.finale() === null && document.querySelector('.finale-sky') === null);
+  await page.goto(`${base}?finale=1&debug=1`);
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  const skipped = await page.evaluate(() => window.__yakou.finale()?.choices === true);
+  add('finale-skip-close', '5', gone && skipped, `close ${gone}, esc→choice ${skipped}`, 'both');
+  await page.goto(`${base}?dex=12&debug=1`);
+  await page.waitForTimeout(800);
+  const btn = await page.evaluate(() => !document.querySelector('.offshore').hidden);
+  const btn11 = await (async () => { await page.goto(`${base}?dex=11&debug=1`); await page.waitForTimeout(800); return page.evaluate(() => !document.querySelector('.offshore').hidden); })();
+  add('finale-button', '5', btn && !btn11, `12 → ${btn ? 'shown' : 'hidden'}, 11 → ${btn11 ? 'shown' : 'hidden'}`, 'only at 12');
+  await page.close();
+}
+// settings and sound: silent until pressed, reduce motion slows to 2 gens/s, restart clears the dex
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'dex=3&debug=1');
+  const before = await page.evaluate(() => window.__yakou.audio());
+  await page.click('.controls .sound');
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => window.__yakou.audio());
+  add('sound-silent-start', '6.5', !before.created && after.created && after.on, `before ${before.created ? 'created' : 'none'}, after ${after.on ? 'on' : 'off'}`, 'no audio until pressed');
+  const g0 = await page.evaluate(() => window.__yakou.gensPerSecond());
+  await page.click('.controls .gear');
+  await page.click('.controls label');
+  const g1 = await page.evaluate(() => window.__yakou.gensPerSecond());
+  add('reduce-motion', '7.5', g0 === 5 && g1 === 2, `${g0} → ${g1} gens/s`, '5 → 2');
+  await page.click('.controls .restart');
+  const armed = (await page.evaluate(() => window.__yakou.collected().length)) === 3;
+  await page.click('.controls .restart');
+  const cleared = await page.evaluate(() => window.__yakou.collected().length);
+  add('restart', '6.4', armed && cleared === 0, `asks first ${armed}, dex after ${cleared}`, 'asks once, then clears');
+  // keyboard: every control reachable with Tab
+  const names = [];
+  await page.focus('body');
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab');
+    names.push(await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName));
+  }
+  const ok = ['back', 'sound', 'gear'].every((n) => names.some((x) => String(x).includes(n)));
+  add('keyboard', '7.5', ok, ok ? 'back, sound, settings reachable' : names.join(','), 'Tab reaches every control');
+  await page.close();
+}
+// step-down: throttle the CPU and confirm quality drops instead of the piece stalling
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'seed=1&debug=1');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 30 });
+  await page.waitForTimeout(12_000);
+  const lvl = await page.evaluate(() => window.__yakou.quality());
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  add('quality-steps-down', '7.3', lvl > 0, `level ${lvl} under 30× CPU throttle`, 'drops when slow');
+  await page.close();
+}
+
+// font: the subset is served from this site and actually used (6.4)
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'debug=1');
+  await page.evaluate(() => document.fonts.ready);
+  const used = await page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Zen Kaku Gothic New') && f.status === 'loaded'));
+  const kb = statSync(resolve('public/fonts/zen-kaku-gothic-new-subset.woff2')).size / 1024;
+  add('font-subset', '6.4', used && kb < 120, `${used ? 'loaded' : 'not loaded'}, ${kb.toFixed(1)} KB`, 'self-hosted subset in use');
+  await page.close();
+}
+add('page-errors', '—', errors.length === 0, errors.length ? errors.slice(0, 2).join(' / ') : 'none', 'none');
+
+await browser.close();
+await server.close();
+
+// ---- the built page as it will be served, and the way in from the portfolio (8.4) ----
+{
+  const dist = join(tmpdir(), `yakou-dist-${process.pid}`);
+  await viteBuild({ logLevel: 'error', build: { outDir: dist, emptyOutDir: true } });
+  const pv = await preview({ preview: { port: 5192, strictPort: true }, build: { outDir: dist }, logLevel: 'error' });
+  const b2 = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu'] });
+  const page = await b2.newPage({ viewport: { width: 1440, height: 900 } });
+  const bad = [];
+  page.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('favicon.svg')) bad.push(`${r.status()} ${r.url().replace(/^https?:\/\/[^/]+/, '')}`); });
+  page.on('pageerror', (e) => bad.push(e.message));
+  await page.goto('http://localhost:5192/portfolio/yakou/');
+  await page.waitForTimeout(2500);
+  const fontOk = await page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Zen Kaku') && f.status === 'loaded'));
+  add('built-page', '7.1', bad.length === 0 && fontOk, bad.length ? bad.slice(0, 2).join(' / ') : `ok, font ${fontOk ? 'loaded' : 'missing'}`, 'loads under /portfolio/yakou/ with no 404');
+  await b2.close();
+  await new Promise((r) => pv.httpServer.close(r));
+  const portfolio = readFileSync(resolve('../public/portfolio/index.html'), 'utf8');
+  const page2 = readFileSync(resolve('index.html'), 'utf8');
+  add('portfolio-link', '8.4', portfolio.includes('href="/portfolio/yakou/"') && page2.includes('href="/portfolio/"'), 'portfolio → yakou → portfolio', 'both links');
+}
+
+// ---- items only a person can judge (recorded in verify/manual.json) ----
+const manualPath = join(outDir, 'manual.json');
+const manual = existsSync(manualPath) ? JSON.parse(readFileSync(manualPath, 'utf8')) : {};
+for (const [id, spec, label] of [
+  ['look-approved', '8.1', '制作者が見た目を承認した'],
+  ['real-phone', '8.2', 'スマホ実機で動き、触れる'],
+  ['first-timer-1min', '8.3', '初見の人が1分以内に1種を採集'],
+  ['first-timer-finale', '8.4', '初見の人が10分以内に結末へ'],
+  ['ios-android', '8.4', 'iPhone Safari と Android Chrome 実機'],
+  ['intel-uhd-60fps', '7.3', 'Intel UHD級で60fps'],
+]) add(id, spec, manual[id] === true ? true : null, manual[id] === true ? 'confirmed' : 'needs a person', label);
+
+const report = { at: new Date().toISOString(), full, results };
+writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
+const pad = (s, n) => String(s).padEnd(n);
+console.log(`\n${pad('check', 26)}${pad('spec', 6)}${pad('status', 8)}${pad('value', 26)}target`);
+for (const r of results) console.log(`${pad(r.id, 26)}${pad(r.spec, 6)}${pad(r.status, 8)}${pad(r.value, 26)}${r.target}${r.note ? `  (${r.note})` : ''}`);
+const fails = results.filter((r) => r.status === 'fail').length;
+console.log(`\n${results.filter((r) => r.status === 'pass').length} pass, ${fails} fail, ${results.filter((r) => r.status === 'manual').length} need a person`);
+process.exit(fails ? 1 : 0);

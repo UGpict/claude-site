@@ -1,0 +1,149 @@
+import { DEX } from '../config';
+import { SPECIES, type Species } from '../dex/patterns';
+import { bounds } from '../sim/seeds';
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+function shapeSvg(sp: Species, known: boolean): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  if (!known) {
+    // a covered shape: three faint points
+    svg.setAttribute('viewBox', '0 0 3 3');
+    for (const [x, y] of [[0.8, 1.5], [1.5, 1.5], [2.2, 1.5]] as const) {
+      const c = document.createElementNS(SVG, 'circle');
+      c.setAttribute('cx', String(x)); c.setAttribute('cy', String(y)); c.setAttribute('r', '0.16');
+      svg.append(c);
+    }
+    return svg;
+  }
+  const { w, h } = bounds(sp.cells);
+  const side = Math.max(w, h, 3);
+  svg.setAttribute('viewBox', `${-(side - w) / 2} ${-(side - h) / 2} ${side} ${side}`);
+  for (const [x, y] of sp.cells) {
+    const c = document.createElementNS(SVG, 'circle');
+    c.setAttribute('cx', String(x + 0.5)); c.setAttribute('cy', String(y + 0.5)); c.setAttribute('r', '0.36');
+    svg.append(c);
+  }
+  return svg;
+}
+
+/** The dex (4.5): 12 small dot pictures along the bottom; a found one opens its card. */
+export class DexBar {
+  readonly el: HTMLElement;
+  private items = new Map<number, HTMLButtonElement>();
+  private card: HTMLElement;
+  private open: number | null = null;
+  onOpen: (() => void) | null = null;
+  readonly finaleButton: HTMLButtonElement;
+
+  constructor(parent: HTMLElement, private known: Set<number>) {
+    this.el = document.createElement('nav');
+    this.el.className = 'dex';
+    this.el.setAttribute('aria-label', '図鑑');
+    const list = document.createElement('ol');
+    for (const sp of SPECIES) {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.addEventListener('click', () => this.toggle(sp.id));
+      li.append(b);
+      list.append(li);
+      this.items.set(sp.id, b);
+    }
+    this.card = document.createElement('div');
+    this.card.className = 'card';
+    this.card.hidden = true;
+    this.card.setAttribute('role', 'dialog');
+    this.finaleButton = document.createElement('button');
+    this.finaleButton.type = 'button';
+    this.finaleButton.className = 'offshore';
+    this.finaleButton.textContent = '沖へ';
+    this.finaleButton.hidden = true;
+    this.el.append(this.card, list, this.finaleButton);
+    parent.append(this.el);
+    this.refresh();
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });
+    addEventListener('pointerdown', (e) => { if (this.open !== null && !this.el.contains(e.target as Node)) this.close(); });
+  }
+
+  refresh(): void {
+    for (const sp of SPECIES) {
+      const b = this.items.get(sp.id)!;
+      const k = this.known.has(sp.id);
+      b.replaceChildren(shapeSvg(sp, k));
+      b.classList.toggle('known', k);
+      b.setAttribute('aria-label', k ? `${sp.ja}（${sp.name}）` : `${sp.id}番 未発見`);
+      b.setAttribute('aria-disabled', String(!k));
+    }
+  }
+
+  /** Centre of a dex slot in css px, where collected light flies to. */
+  slotCenter(id: number): [number, number] {
+    const r = this.items.get(id)!.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  }
+
+  private toggle(id: number): void {
+    if (!this.known.has(id)) return;
+    if (this.open === id) { this.close(); return; }
+    const sp = SPECIES.find((s) => s.id === id)!;
+    this.card.replaceChildren();
+    const h = document.createElement('p'); h.className = 'name'; h.textContent = sp.ja;
+    const en = document.createElement('span'); en.textContent = sp.name; h.append(en);
+    const meta = document.createElement('p'); meta.className = 'meta'; meta.textContent = sp.period === 1 ? '周期 1（動かない）' : `周期 ${sp.period}`;
+    const note = document.createElement('p'); note.textContent = sp.note;
+    this.card.append(h, meta, note);
+    this.card.setAttribute('aria-label', sp.ja);
+    this.card.hidden = false;
+    for (const [i, b] of this.items) b.setAttribute('aria-expanded', String(i === id));
+    this.open = id;
+    this.onOpen?.();
+  }
+
+  close(): void {
+    this.card.hidden = true;
+    this.open = null;
+    for (const b of this.items.values()) b.removeAttribute('aria-expanded');
+  }
+}
+
+/** Collected light: the creature's cells rise as motes and stream into the dex slot (4.5). */
+export function flyToDex(layer: HTMLElement, points: [number, number][], to: [number, number], reduced: boolean): Promise<void> {
+  const anims: Promise<unknown>[] = [];
+  points.forEach(([x, y], i) => {
+    const d = document.createElement('i');
+    d.className = 'mote';
+    d.style.left = `${x}px`; d.style.top = `${y}px`;
+    layer.append(d);
+    const dx = to[0] - x, dy = to[1] - y;
+    const frames = reduced
+      ? [{ opacity: 1 }, { opacity: 0 }]
+      : [
+          { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 },
+          { transform: `translate(calc(-50% + ${(Math.random() - 0.5) * 18}px), calc(-50% - 26px)) scale(1.2)`, opacity: 1, offset: 0.3 },
+          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.4)`, opacity: 0.2 },
+        ];
+    const a = d.animate(frames, { duration: DEX.flyMs + i * 25, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    anims.push(a.finished.then(() => d.remove(), () => d.remove()));
+  });
+  return Promise.all(anims).then(() => undefined);
+}
+
+/** A name near a creature for 2.5 s (4.5); `small` is the hover label for found ones. */
+export function showName(layer: HTMLElement, sp: Species, x: number, y: number, small = false): HTMLElement {
+  const el = document.createElement('p');
+  el.className = small ? 'label small' : 'label';
+  el.textContent = `${sp.ja}`;
+  const en = document.createElement('span');
+  en.textContent = sp.name;
+  el.append(en);
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+  layer.append(el);
+  if (!small) {
+    el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }],
+      { duration: DEX.nameSeconds * 1000, fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
+  }
+  return el;
+}
+
