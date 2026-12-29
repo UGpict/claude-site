@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>KangaL：ビジネスメール詐欺の検知 | 伊藤大智 ポートフォリオ</title>
+<meta name="description" content="社長の「詐欺メールが多すぎる」を解決するために、ハッカソンで作ったビジネスメール詐欺（BEC）の検知アプリ。初めてアプリを企画から最後まで作り切りました。">
+<link rel="canonical" href="https://yasashiibai.com/portfolio/kangal/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="KangaL：ビジネスメール詐欺の検知">
+<meta property="og:description" content="社長の困りごとから始めた、BEC検知のAIエージェント。初めてアプリを最後まで作り切った作品。">
+<meta property="og:url" content="https://yasashiibai.com/portfolio/kangal/">
+<meta property="og:image" content="https://yasashiibai.com/portfolio/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/portfolio/style.css">
+</head>
+<body>
+<a class="skip" href="#main">本文へ移動</a>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="/portfolio/">伊藤大智</a>
+    <nav aria-label="サイト内">
+      <ul>
+        <li><a href="/portfolio/#works">実績</a></li>
+        <li><a href="/portfolio/#personal">個人制作</a></li>
+        <li><a href="/portfolio/#career">経歴</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap case">
+  <p class="crumb"><a href="/portfolio/#works">← 実績一覧へ</a></p>
+
+  <div class="case-head">
+    <p class="meta"><span class="tag">AIエージェント</span>2026.07</p>
+    <h1>KangaL：ビジネスメール詐欺の検知</h1>
+    <div class="summary" role="note" aria-label="要約">
+      <ul>
+        <li>社長の「詐欺メールが多すぎて困っている」を解決するために、ハッカソンに応募して作った</li>
+        <li>詐欺メールを6つの心理レバーに分解し、文面の構造で見抜く。なぜ危ないかをやさしい日本語で説明する</li>
+        <li>アプリを企画から最後まで作り切ったのは、これが初めて</li>
+      </ul>
+    </div>
+  </div>
+
+  <section aria-labelledby="bg">
+    <h2 id="bg">背景</h2>
+    <p>社長が「詐欺メールが多すぎて困っている」と話していました。ちょうどハッカソンが開かれていたので、これを解決するアプリで応募してみることにしました。</p>
+    <p>守る相手は、ITに詳しくない人です。怪しいメールを見分けるだけでなく、なぜ危ないのかが分かるようにしました。</p>
+  </section>
+
+  <section aria-labelledby="did">
+    <h2 id="did">やったこと</h2>
+
+    <h3>文面の構造で詐欺を見抜く</h3>
+    <ul>
+      <li>詐欺メールを「緊急性・権威・誘因・行動要求・個人化・孤立化」の6つの心理レバーに分解して読む</li>
+      <li>危ない理由を、やさしい日本語で説明する</li>
+    </ul>
+
+    <h3>攻撃役と防御役のAIを戦わせて鍛える</h3>
+    <ul>
+      <li>攻撃役と防御役のエージェントが攻防を繰り返し、検知の精度を自分で育てる</li>
+      <li>攻撃役には、完成した詐欺文は書かせない</li>
+      <li>検知の評価はWilson信頼区間で行った</li>
+    </ul>
+
+    <h3>学びながら、全部をひとりでつないだ</h3>
+    <p>アプリを1から全部作ったことがなかったので、企画、フロントエンド、バックエンドとのつなぎ込み、アーキテクチャを勉強しながら実装しました。思ったより長丁場になり、平日は毎日5時間ほど、土日は8時間ほど開発を続けました。</p>
+  </section>
+
+  <section aria-labelledby="result">
+    <h2 id="result">結果</h2>
+    <ul>
+      <li>公開デモで、ログインなしにメールやSMSの本文を貼り付けて判定を試せる</li>
+      <li>Gmailとの連携は、テストユーザーで動作を確認済み</li>
+      <li>ProtoPediaで作品を公開し、コードもGitHubで公開している</li>
+    </ul>
+    <p class="links">
+      <a class="ext" href="https://kangal-649847191589.us-central1.run.app/">触ってみる<span class="sr-only">（外部サイト）</span></a>
+      <a class="ext" href="https://github.com/UGpict/KangaL">コード（GitHub）<span class="sr-only">（外部サイト）</span></a>
+      <a class="ext" href="https://protopedia.net/prototype/8730">ProtoPedia<span class="sr-only">（外部サイト）</span></a>
+    </p>
+  </section>
+
+  <section aria-labelledby="tech">
+    <h2 id="tech">使った技術</h2>
+    <ul class="tags" aria-label="使った技術"><li>Next.js</li><li>TypeScript</li><li>Cloud Run</li><li>Firestore</li><li>Secret Manager</li><li>Vertex AI（Gemini 2.5 Flash）</li><li>Web Risk API</li><li>Gmail OAuth</li></ul>
+  </section>
+
+  <section aria-labelledby="look">
+    <h2 id="look">振り返り</h2>
+    <p>今見ると、粗ばかりの出来です。それでも、あれを最後まで作り切ったからこそ今がある、と思えます。</p>
+  </section>
+
+  <section>
+    <p class="next"><a href="/portfolio/automation/">← 前の実績：業務自動化</a><a href="/portfolio/futarilog/">次の実績：ふたりログ →</a></p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">© 伊藤大智</div>
+</footer>
+</body>
+</html>
