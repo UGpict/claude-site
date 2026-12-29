@@ -19,6 +19,8 @@ import { Controls } from './ui/settings';
 // ---- parameters (7.6) ----
 const params = new URLSearchParams(location.search);
 const debug = params.get('debug') === '1';
+// ?debug=1&calm=1: an empty sea with no tide, so touch effects can be measured apart from the life around them (Phase 2 checks)
+const calm = debug && params.get('calm') === '1';
 const capture = params.get('capture') === '1';
 const seedParam = params.get('seed');
 const dexParam = params.get('dex');
@@ -60,7 +62,7 @@ if (saved?.board) {
   life = saved.board.w === cols && saved.board.h === rows ? saved.board : Life.resizedFrom(saved.board, cols, rows);
 } else {
   life = new Life(cols, rows);
-  populate(life, rng);
+  if (!calm) populate(life, rng);
 }
 const tide = new Tide(rng);
 const guarantee = new Guarantee();
@@ -224,11 +226,17 @@ function hitCreature(x: number, y: number, touch: boolean, wantKnown: boolean): 
   return best;
 }
 
-// ---- touch (2): tap collects or plants, drag draws a wake, extra taps only ripple ----
-type Op = { x: number; y: number };
-const pendingSeeds: Op[] = [];
+// ---- touch (2, v2 8): tap collects or plants, drag draws a wake, extra taps only ripple ----
 const plantTimes: number[] = [];
-const hint = new Hint(document.getElementById('hint')!);
+const SHAPE_HINT_KEY = 'yakou:hint-shape';
+const hint = new Hint(document.getElementById('hint')!, {
+  get: () => { try { return store?.getItem(SHAPE_HINT_KEY) === '1'; } catch { return false; } },
+  set: () => { try { store?.setItem(SHAPE_HINT_KEY, '1'); } catch { /* private mode: it may show again next visit */ } },
+});
+/** renderer time of the first tap that planted, for the one-time shape hint (v2 9) */
+let firstPlantAt = -1;
+/** taps that planted, for the debug checks: a drag must never plant (v2 8.2) */
+let planted = 0;
 let lastInput = performance.now();
 
 function canPlant(now: number): boolean {
@@ -238,15 +246,24 @@ function canPlant(now: number): boolean {
   return true;
 }
 
-function onTap(x: number, y: number, touch: boolean, now: number): void {
+/**
+ * A tap that plants (v2 8.1): the seed goes into the board at once, not at the next generation, so its cells start to
+ * glow under the finger right away; a soft light on the press time leads the eye there and hands over to the cells.
+ */
+function onTap(x: number, y: number, touch: boolean, now: number, pressTime: number): void {
   const f = hitCreature(x, y, touch, false);
   if (f) { collect(f); return; }
   if (!canPlant(now)) return;
   const [cx, cy] = toCell(x, y);
-  pendingSeeds.push({ x: cx, y: cy });
+  const kind = TAP_SEEDS[rng.int(TAP_SEEDS.length)]!;
+  plant(life, SEED_PATTERNS[kind], cx, cy, rng.int(8), SEEDS.clearRadius);
+  renderer.upload(life, marks);
+  fx.glow(x, y, pressTime);
+  planted++;
+  if (firstPlantAt < 0) firstPlantAt = time;
 }
 
-interface Press { id: number; x: number; y: number; t: number; drag: boolean; touch: boolean }
+interface Press { id: number; x: number; y: number; t: number; time: number; drag: boolean; touch: boolean }
 let press: Press | null = null;
 let hoverLabel: HTMLElement | null = null;
 let hoverAt = 0;
@@ -262,7 +279,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (press) return;
   // capture can throw if the pointer is already gone; the tap must still count
   try { canvas.setPointerCapture(e.pointerId); } catch { /* keep going without capture */ }
-  press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), drag: false, touch: e.pointerType !== 'mouse' };
+  press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), time, drag: false, touch: e.pointerType !== 'mouse' };
   fx.ripple(e.clientX, e.clientY, time);
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -271,15 +288,15 @@ canvas.addEventListener('pointermove', (e) => {
   if (e.pointerId !== press.id) return;
   if (!press.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > TOUCH.tapSlop) {
     press.drag = true;
-    fx.wakeTo(press.x, press.y, time);
+    fx.dragStart(press.x, press.y, time);
   }
-  if (press.drag) fx.wakeTo(e.clientX, e.clientY, time);
+  if (press.drag) fx.dragMove(e.clientX, e.clientY);
 });
 const endPress = (e: PointerEvent, cancelled: boolean): void => {
   if (!press || e.pointerId !== press.id) return;
   const now = performance.now();
-  if (!cancelled && !press.drag && now - press.t <= TOUCH.tapMs) onTap(press.x, press.y, press.touch, now);
-  fx.endWake();
+  if (!cancelled && !press.drag && now - press.t <= TOUCH.tapMs) onTap(press.x, press.y, press.touch, now, press.time);
+  if (press.drag) fx.dragEnd();
   press = null;
 };
 canvas.addEventListener('pointerup', (e) => endPress(e, false));
@@ -314,13 +331,9 @@ if (hud) { hud.className = 'debug'; document.body.append(hud); }
 
 function generation(period: number): void {
   life.step();
-  tide.update(period, life);
+  if (!calm) tide.update(period, life);
   for (const id of guarantee.update(period, collected, seen)) {
     tide.launch({ cells: speciesCells(id), x: rng.int(life.w), y: rng.int(life.h), o: rng.int(8), clearRadius: carryRadius(id) });
-  }
-  for (const op of pendingSeeds.splice(0)) {
-    const kind = TAP_SEEDS[rng.int(TAP_SEEDS.length)]!;
-    plant(life, SEED_PATTERNS[kind], op.x, op.y, rng.int(8), SEEDS.clearRadius);
   }
   if (life.generation % DEX.scanEveryGens === 0) scan();
 }
@@ -338,6 +351,7 @@ function frame(now: number): void {
   if (steps > 0) renderer.upload(life, marks);
 
   fx.distort = !isReduced();
+  fx.update(dt, time);
   fx.prune(time);
   // crowding eases the exposure down (v2 6.2); the tide's arrival is shown only by the new light fading in
   const density = life.population() / (life.w * life.h);
@@ -358,6 +372,9 @@ function frame(now: number): void {
   }
 
   hint.update(time);
+  // the one-time shape hint: after the first planting tap, a creature on screen, nothing collected yet (v2 9)
+  if (!hint.shapeDone && firstPlantAt >= 0 && collected.size === 0 && time - firstPlantAt >= TOUCH.shapeHintAfter
+      && found.some((f) => !collected.has(f.id))) hint.offerShape(time);
   if (now - lastInput > TOUCH.idleSeconds * 1000) document.body.classList.add('idle');
 
   frames++;
@@ -391,6 +408,7 @@ if (debug) {
     targets: () => detect(life).filter((f) => !collected.has(f.id)).map((f) => ({ id: f.id, ...boxOf(f) })),
     collected: () => [...collected].sort((a, b) => a - b),
     population: () => life.population(),
+    planted: () => planted,
     fps: () => fps,
     gensPerSecond: () => 1 / genPeriod(),
     adapt: () => adapt,

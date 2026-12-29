@@ -62,8 +62,14 @@ export const TOUCH = {
   tapMs: 400,
   /** UI fades into viewing mode after this long without input (2, fixed) */
   idleSeconds: 8,
-  /** the hint appears after this many seconds (2: 3–10 s) */
-  hintDelaySeconds: 3,
+  /** the hint appears after this many seconds (v2 9: 3–5 s; was 3) */
+  hintDelaySeconds: 4,
+  /**
+   * The second hint, once ever (v2 9): after the first tap, when a creature that keeps its shape is on screen and nothing
+   * has been collected yet. Shown for shapeHintSeconds, gone at the next touch. Remembered under its own localStorage key.
+   */
+  shapeHintAfter: 4,
+  shapeHintSeconds: 8,
 };
 
 export const FX = {
@@ -73,19 +79,48 @@ export const FX = {
   rippleSpeed: 70,
   /** ring width, css px */
   rippleWidth: 34,
-  /** rippleStrength: refraction, css px. 7 → 4: calmer water; Phase 2 reworks the tap */
+  /** rippleStrength: refraction, css px. 7 → 4: calmer water */
   rippleDistort: 4,
-  /** ring light. 0.05 → 0.02 */
-  rippleLight: 0.02,
+  /** ring light. 0.05 → 0.02 (Phase 1) → 0.05 (Phase 2): at 0.02 the 0–100 ms ripple of v2 8.1 could not be seen */
+  rippleLight: 0.05,
   maxRipples: 8,
-  /** wake samples kept and how long each lives, seconds. 24 → 48 with 12 px spacing: 24 only covered the last ~290 px of a drag */
-  wakePoints: 48,
+  /**
+   * Tap light (Phase 2, v2 8.1), on the press time: rises over tapRise (0.1–0.8 s), spreads from tapRadius[0] to [1] css px
+   * over tapSpread (0.8–2 s), fades over tapFade (until 5 s) while the planted cells take over.
+   * Only a tap that plants gets it, and only around the tap: the screen never flashes.
+   */
+  /** 0.16 → 0.3: at 0.16 the 0.1–0.8 s light was almost invisible on a paused-clock capture (shots/touch) */
+  tapLight: 0.3,
+  tapRise: [0.08, 0.7] as const,
+  tapRadius: [16, 58] as const,
+  tapSpread: [0.6, 2.2] as const,
+  /** fade 1.6–5 → 1.8–5.5 s: at 5 s the light was gone before the new cells had risen, and the spot dipped */
+  tapFade: [1.8, 5.5] as const,
+  /**
+   * Pile-up cap for repeated taps (v2 8.1): a new ripple or tap light is weaker by 1 / (1 + falloff × n), where n counts
+   * effects within tapStackRadius css px from the last tapStackSeconds (each by its own strength), never below tapStackFloor.
+   * The shader also soft-clips the sum.
+   */
+  tapStackRadius: 120,
+  tapStackSeconds: 2,
+  /** 0.6 / 0.25 → 1.0 / 0.2: ten taps in 1.4 s still peaked at 1.6× one tap */
+  tapStackFalloff: 1.0,
+  tapStackFloor: 0.2,
+  /** wake samples kept and how long each lives, seconds. 1.6 → 4 (v2 8.2: the trail fades over 3–5 s); 48 → 64 points for the longer trail */
+  wakePoints: 64,
   wakeSpacing: 12,
-  wakeSeconds: 1.6,
-  /** wake light radius (css px) and strength. 16/0.07 → 22/0.18: the wake was invisible in captures */
+  wakeSeconds: 4,
+  /** wake light radius (css px) and strength */
   wakeRadius: 22,
   wakeLight: 0.06,
-  /** how far motes are pushed by the wake (css px) and over what radius */
+  /** the newest part of the wake rises over this share of its life, so the fingertip is never the brightest point (v2 8.2) */
+  wakeHeadRise: 0.12,
+  /** the light trails the finger with this time constant, seconds (v2 8.2: a little behind) */
+  wakeLag: 0.14,
+  /** after release the lure coasts and slows with this time constant, and stops below wakeStopSpeed css px/s (v2 8.2: weak inertia) */
+  wakeInertia: 0.35,
+  wakeStopSpeed: 25,
+  /** how far motes are pushed by the wake (css px) and over what radius. B2 has no free motes, so this only shows in A/B/C */
   wakePush: 26,
   wakePushRadius: 70,
   /** tide streak brightness. 0.06 → 0.16: the streak was invisible in captures; still fainter than any creature */
@@ -344,7 +379,8 @@ export const STYLES: Record<StyleName, Style> = {
 };
 
 /** the look used without ?style= */
-export const DEFAULT_STYLE: StyleName = 'plankton';
+// B2 approved by the owner on 2026-12-29 (Phase 1). B, A and C stay reachable through ?style= for comparison
+export const DEFAULT_STYLE: StyleName = 'plankton2';
 
 /**
  * Palette (v2 5). Teal-centred, small hue range, gold only for the rare; nothing near white.

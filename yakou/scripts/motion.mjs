@@ -33,6 +33,8 @@ async function lum(png) {
 async function open(style) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.clock.install({ time: 0 });
+  // without a pause the fake clock also runs on real time, so every slow screenshot let seconds slip by (found 2026-12-29)
+  await page.clock.pauseAt(1000);
   await page.goto(`${base}?seed=${seed}&capture=1${style ? `&style=${style}` : ''}`);
   await page.clock.runFor(60_000);
   return page;

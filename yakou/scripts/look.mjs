@@ -82,6 +82,8 @@ async function run({ style, size, seed }) {
   const ctx = await browser.newContext({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.scale });
   const page = await ctx.newPage();
   await page.clock.install({ time: 0 });
+  // without a pause the fake clock also runs on real time, so every slow screenshot let seconds slip by (found 2026-12-29)
+  await page.clock.pauseAt(1000);
   await page.goto(`${base}?seed=${seed}&capture=1${style ? `&style=${style}` : ''}`);
   let now = 0;
   const name = `${style || label}-${size}-s${seed}`;

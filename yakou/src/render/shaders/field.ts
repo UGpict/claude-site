@@ -88,7 +88,12 @@ uniform float uWaterI, uSurfaceLight, uExposure, uMaxLight, uAdapt, uPulse, uDit
 uniform vec2 uFlow;      // strength (cells), speed
 uniform vec2 uMotes;     // density, speed
 // effects, css px, top-left origin
-uniform vec4 uRipple[MAX_RIPPLES];
+uniform vec4 uRipple[MAX_RIPPLES]; // x, y, age (0..1 of the ripple's life), strength
+uniform vec4 uGlowAt[MAX_RIPPLES]; // tap lights: x, y, age in seconds, strength
+uniform vec4 uTapT;      // rise start, rise end, fade start, fade end (s)
+uniform vec4 uTapR;      // radius start, radius end (css px), spread start, spread end (s)
+uniform float uTapLight;
+uniform float uWakeHead;
 uniform vec4 uRippleK;   // speed, width, distort, light
 uniform float uRippleSeconds;
 uniform vec4 uWake[MAX_WAKE];
@@ -168,11 +173,24 @@ void main() {
     float dist = length(d);
     float k = (dist - radius) / uRippleK.y;
     if (abs(k) > 1.0) continue;
-    float fade = (1.0 - r.z) * (1.0 - r.z);
+    float fade = (1.0 - r.z) * (1.0 - r.z) * r.w;
     float wave = sin(k * 3.14159) * (1.0 - k * k);
     offset += (d / max(dist, 1.0)) * wave * uRippleK.z * fade;
     ring += (1.0 - k * k) * fade;
   }
+  // overlapping rings soft-clip instead of adding up (v2 8.1: repeated taps never pile up)
+  ring = ring / (1.0 + 0.5 * ring) * 1.5;
+  // tap light: rises where the tap planted, spreads slowly, fades while the new cells take over (v2 8.1)
+  float tap = 0.0;
+  for (int i = 0; i < MAX_RIPPLES; i++) {
+    vec4 g = uGlowAt[i];
+    if (g.w <= 0.0) continue;
+    float env = smoothstep(uTapT.x, uTapT.y, g.z) * (1.0 - smoothstep(uTapT.z, uTapT.w, g.z));
+    float rad = mix(uTapR.x, uTapR.y, smoothstep(uTapR.z, uTapR.w, g.z));
+    vec2 d = px - g.xy;
+    tap += g.w * env * exp(-dot(d, d) / (rad * rad));
+  }
+  tap = 1.0 - exp(-tap);
   // wake: light along the drag and a push for the motes
   float wake = 0.0;
   vec2 push = vec2(0.0);
@@ -182,7 +200,8 @@ void main() {
     vec4 w = uWake[i];
     vec2 d = px - w.xy;
     float f = 1.0 - a;
-    wake += exp(-dot(d, d) / (uWakeK.x * uWakeK.x)) * f * f;
+    // the newest samples rise first, so the fingertip is never the brightest point (v2 8.2)
+    wake += exp(-dot(d, d) / (uWakeK.x * uWakeK.x)) * f * f * smoothstep(0.0, uWakeHead, a);
     push += w.zw * exp(-dot(d, d) / (uWakeK.w * uWakeK.w)) * f;
   }
 
@@ -236,7 +255,7 @@ void main() {
   // Layer 3 is normalised like Layer 2, so the halo reaches the water around a swarm
   float water = d2 / uSwarm.z;
   vec3 light = core * uCore.x + swarmCol * swarm * uSwarm.x + waterCol * water * uWaterI;
-  light += uYoung * (ring * uRippleK.w + wake * uWakeK.y);
+  light += uYoung * (ring * uRippleK.w + wake * uWakeK.y) + uNewborn * tap * uTapLight;
   light *= uAdapt;
   // tone curve on luminance: hue stays on the palette, nothing can reach white
   float L = dot(light, vec3(0.2126, 0.7152, 0.0722));

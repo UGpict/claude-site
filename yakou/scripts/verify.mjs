@@ -143,6 +143,58 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   add('finale-button', '5', btn && !btn11, `12 → ${btn ? 'shown' : 'hidden'}, 11 → ${btn11 ? 'shown' : 'hidden'}`, 'only at 12');
   await page.close();
 }
+// first experience (v2 9): the first line after a few seconds, gone at the first touch; the shape line once, never again
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'seed=1&debug=1');
+  const hintState = () => page.evaluate(() => { const h = document.getElementById('hint'); return { text: h.textContent, shown: h.classList.contains('show') }; });
+  /** a spot far from every creature, so the tap plants instead of collecting */
+  const emptySpot = async () => {
+    const ts = await page.evaluate(() => window.__yakou.targets());
+    for (let y = 200; y <= 700; y += 50) for (let x = 200; x <= 1240; x += 50)
+      if (ts.every((t) => x < t.x0 - 120 || x > t.x1 + 120 || y < t.y0 - 120 || y > t.y1 + 120)) return [x, y];
+    return [720, 450];
+  };
+  await page.waitForTimeout(4600);
+  const first = await hintState();
+  const [x, y] = await emptySpot();
+  await page.mouse.click(x, y);
+  await page.waitForTimeout(600);
+  const afterTap = await hintState();
+  let shape = null;
+  for (let i = 0; i < 30 && !shape; i++) {
+    await page.waitForTimeout(500);
+    const h = await hintState();
+    if (h.shown && h.text.startsWith('形を保つ')) shape = h;
+  }
+  const planted = await page.evaluate(() => window.__yakou.planted());
+  await page.reload();
+  await page.waitForFunction(() => window.__yakou && window.__yakou.firstFrameAt() > 0);
+  await page.waitForTimeout(800);
+  const [x2, y2] = await emptySpot();
+  await page.mouse.click(x2, y2);
+  let again = false;
+  for (let i = 0; i < 16 && !again; i++) {
+    await page.waitForTimeout(500);
+    const h = await hintState();
+    if (h.shown && h.text.startsWith('形を保つ')) again = true;
+  }
+  const ok = first.shown && first.text === '水面に、ふれてみてください。' && !afterTap.shown && planted >= 1 && !!shape && !again;
+  add('first-hints', '9 (v2)', ok, `first ${first.shown ? 'shown' : 'hidden'}, after tap ${afterTap.shown ? 'shown' : 'gone'}, shape ${shape ? 'once' : 'never'}, after reload ${again ? 'again' : 'not again'}`, 'first line, gone at tap, shape line once');
+  await page.close();
+}
+// a tap plants at once, and a drag never plants (v2 8.1, 8.2)
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'seed=1&debug=1&calm=1');
+  const p0 = await page.evaluate(() => window.__yakou.population());
+  await page.mouse.click(720, 450);
+  const p1 = await page.evaluate(() => window.__yakou.population());
+  await page.mouse.move(300, 300); await page.mouse.down();
+  for (let i = 1; i <= 20; i++) { await page.mouse.move(300 + i * 40, 300); await page.waitForTimeout(16); }
+  await page.mouse.up();
+  const planted = await page.evaluate(() => window.__yakou.planted());
+  add('tap-plants-drag-not', '8 (v2)', p0 === 0 && p1 > 0 && planted === 1, `tap ${p0} → ${p1} cells at once, plants after drag ${planted}`, 'tap plants now, drag never');
+  await page.close();
+}
 // settings and sound: silent until pressed, reduce motion slows to 2 gens/s, restart clears the dex
 {
   const { page } = await open({ width: 1440, height: 900 }, 1, 'dex=3&debug=1');

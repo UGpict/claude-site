@@ -73,6 +73,7 @@ class GLRenderer implements Renderer {
   private lastTime = -1;
   private quality = { particles: 1, blur: 2 };
   private ripple = new Float32Array(MAX_RIPPLES * 4);
+  private glowAt = new Float32Array(MAX_RIPPLES * 4);
   private wake = new Float32Array(MAX_WAKE * 4);
   private wakeAge = new Float32Array(MAX_WAKE);
 
@@ -107,7 +108,7 @@ class GLRenderer implements Renderer {
       'uGlow', 'uField', 'uWater', 'uGrid', 'uCss', 'uOffset', 'uCell', 'uTime',
       'uDeep', 'uMid', 'uSurface', 'uAfter', 'uNewborn', 'uYoung', 'uMature', 'uElder', 'uRare',
       'uCore', 'uCoreFade', 'uFresh', 'uSwarm', 'uWaterI', 'uSurfaceLight', 'uExposure', 'uMaxLight', 'uAdapt', 'uPulse', 'uDither',
-      'uFlow', 'uMotes', 'uRipple', 'uRippleK', 'uRippleSeconds', 'uWake', 'uWakeAge', 'uWakeK',
+      'uFlow', 'uMotes', 'uRipple', 'uGlowAt', 'uTapT', 'uTapR', 'uTapLight', 'uWakeHead', 'uRippleK', 'uRippleSeconds', 'uWake', 'uWakeAge', 'uWakeK',
     ]);
     const vao = gl.createVertexArray();
     if (!vao) throw new Error('vao alloc failed');
@@ -250,9 +251,19 @@ class GLRenderer implements Renderer {
     for (let i = 0; i < MAX_RIPPLES; i++) {
       const r = fx.ripples[i];
       this.ripple[i * 4 + 2] = r ? (time - r.t0) / FX.rippleSeconds : 2;
-      if (r) { this.ripple[i * 4] = r.x; this.ripple[i * 4 + 1] = r.y; }
+      if (r) { this.ripple[i * 4] = r.x; this.ripple[i * 4 + 1] = r.y; this.ripple[i * 4 + 3] = r.k; }
     }
     gl.uniform4fv(u.uRipple!, this.ripple);
+    this.glowAt.fill(0);
+    for (let i = 0; i < MAX_RIPPLES; i++) {
+      const g = fx.glows[i];
+      if (g) this.glowAt.set([g.x, g.y, time - g.t0, g.k], i * 4);
+    }
+    gl.uniform4fv(u.uGlowAt!, this.glowAt);
+    gl.uniform4f(u.uTapT!, FX.tapRise[0], FX.tapRise[1], FX.tapFade[0], FX.tapFade[1]);
+    gl.uniform4f(u.uTapR!, FX.tapRadius[0], FX.tapRadius[1], FX.tapSpread[0], FX.tapSpread[1]);
+    gl.uniform1f(u.uTapLight!, FX.tapLight);
+    gl.uniform1f(u.uWakeHead!, FX.wakeHeadRise);
     gl.uniform4f(u.uRippleK!, FX.rippleSpeed, FX.rippleWidth, fx.distort ? FX.rippleDistort : 0, FX.rippleLight);
     gl.uniform1f(u.uRippleSeconds!, FX.rippleSeconds);
     for (let i = 0; i < MAX_WAKE; i++) {
@@ -327,11 +338,23 @@ class Canvas2DRenderer implements Renderer {
       g.globalAlpha = Math.min(1, RENDER.fallbackAlpha * next * look.adapt);
       g.drawImage(sp, (v.offsetX + sx * v.cell) * s - size / 2, (v.offsetY + sy * v.cell) * s - size / 2, size, size);
     }
+    for (const t of fx.glows) {
+      const age = time - t.t0;
+      const env = smooth(FX.tapRise[0], FX.tapRise[1], age) * (1 - smooth(FX.tapFade[0], FX.tapFade[1], age));
+      if (env <= 0) continue;
+      const rad = (FX.tapRadius[0] + (FX.tapRadius[1] - FX.tapRadius[0]) * smooth(FX.tapSpread[0], FX.tapSpread[1], age)) * 2 * s;
+      const grad = g.createRadialGradient(t.x * s, t.y * s, 0, t.x * s, t.y * s, rad);
+      grad.addColorStop(0, COLORS.newborn);
+      grad.addColorStop(1, 'rgba(121,199,189,0)');
+      g.globalAlpha = Math.min(1, env * t.k * FX.tapLight * 2);
+      g.fillStyle = grad;
+      g.fillRect(t.x * s - rad, t.y * s - rad, rad * 2, rad * 2);
+    }
     g.lineWidth = 1.2 * s;
     for (const r of fx.ripples) {
       const a = (time - r.t0) / FX.rippleSeconds;
       if (a < 0 || a > 1) continue;
-      g.globalAlpha = (1 - a) * (1 - a) * 0.25;
+      g.globalAlpha = (1 - a) * (1 - a) * 0.25 * r.k;
       g.strokeStyle = COLORS.young;
       g.beginPath();
       g.arc(r.x * s, r.y * s, a * FX.rippleSeconds * FX.rippleSpeed * s, 0, Math.PI * 2);
