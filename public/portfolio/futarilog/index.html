@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ふたりログ：デートプランAIエージェント | 伊藤大智 ポートフォリオ</title>
+<meta name="description" content="AIハッカソンで3.5日で作ったデートプランAIエージェント「ふたりログ」。プラン作成にAIを使わない設計で、初回プランを66秒から18秒に縮めました。">
+<link rel="canonical" href="https://yasashiibai.com/portfolio/futarilog/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="ふたりログ：デートプランAIエージェント">
+<meta property="og:description" content="プラン作成にAIを使わない設計で、初回プランを66秒から18秒に。">
+<meta property="og:url" content="https://yasashiibai.com/portfolio/futarilog/">
+<meta property="og:image" content="https://yasashiibai.com/portfolio/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/portfolio/style.css">
+</head>
+<body>
+<a class="skip" href="#main">本文へ移動</a>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="/portfolio/">伊藤大智</a>
+    <nav aria-label="サイト内">
+      <ul>
+        <li><a href="/portfolio/#works">実績</a></li>
+        <li><a href="/portfolio/#personal">個人制作</a></li>
+        <li><a href="/portfolio/#career">経歴</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap case">
+  <p class="crumb"><a href="/portfolio/#works">← 実績一覧へ</a></p>
+
+  <div class="case-head">
+    <p class="meta"><span class="tag">AIエージェント</span>2026.09 ／ AI HACK 2026 東京</p>
+    <h1>ふたりログ：デートプランAIエージェント</h1>
+    <div class="summary" role="note" aria-label="要約">
+      <ul>
+        <li>3.5日のチーム開発で、バックエンドを丸ごと引き受けた（1日17時間ほど作業）</li>
+        <li>利用者が待つプラン作成ではAIを使わず、決定論のプランナーで組む設計にした</li>
+        <li>初回プランの表示を66秒から18秒に縮め、プラン作成の経路はトークン消費ゼロ</li>
+      </ul>
+    </div>
+  </div>
+
+  <section aria-labelledby="bg">
+    <h2 id="bg">背景</h2>
+    <p>デートの悩みで多いのは「どこへ行くか」です。Z世代への調査では「デート場所が決まらない」が36.7%、「行き先ややることが分からない」が26.5%でした。</p>
+    <p class="source">出典：PROMOTION+B（2025年2月公開）</p>
+    <p>ふたりログは、二人の希望を聞いて一日の行程を組み、雨や遅延で崩れたら組み直し、デートの振り返りを次回に活かすWebアプリです。初日は別のテーマで始めましたが1日ほぼ進まず、自分たちが解像度を持てる恋愛・デートに切り替えました。</p>
+  </section>
+
+  <section aria-labelledby="did">
+    <h2 id="did">やったこと</h2>
+
+    <h3>AIを使う場所と使わない場所を分けた</h3>
+    <p>最初は行程づくりにGeminiの検索グラウンディングを同期で使っていて、初回プランに66秒かかっていました。そのうち約51.7秒がこの待ち時間です。</p>
+    <ul>
+      <li>利用者が待つ経路（プラン作成・組み直し）は、ルールで組む決定論のプランナーにする</li>
+      <li>材料集め（料金調査・カタログ整理）と振り返り分析は、裏で非同期にLLMへ回し、結果を保存しておく</li>
+    </ul>
+
+    <h3>分からない値は分からないまま扱う</h3>
+    <ul>
+      <li>料金や営業時間が取れないときは、0や空欄で埋めずに「不明」として持つ。型とバリデーションで縛る</li>
+      <li>祝日は当日の営業時間を優先して判定する。敬老の日に、通常営業の情報では休館扱いだった美術館を開館として載せられた</li>
+      <li>組んだ行程は検証し、通らなければ自分で直してから出す</li>
+    </ul>
+
+    <h3>AIに実行権を持たせない</h3>
+    <ul>
+      <li>外部の文章はデータとして扱い、料金はLLMではなく正規表現で抜き出す</li>
+      <li>振り返りから出た「次はこうする」は、利用者が承認したものだけが次回のプランに効く</li>
+      <li>メールアドレスや電話番号は、アプリ側とゲートウェイ側の二重でマスクする</li>
+      <li>LLMの呼び出しはOrcaRouterにまとめ、1つのモデルが落ちても別ベンダーのモデルで答えが返るようにした</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="result">
+    <h2 id="result">結果</h2>
+    <ul class="figures" aria-label="主な数字">
+      <li><b>66秒 → 18秒</b><span>初回プランの表示（66,148ms → 17,854ms、約73%短縮）</span></li>
+      <li><b>0トークン</b><span>利用者が待つプラン作成の経路</span></li>
+      <li><b>約$0.004</b><span>振り返り分析1回のコスト（実測）</span></li>
+    </ul>
+    <ul>
+      <li>承認した振り返り（座って休みたい）が効き、同じ材料で立ちっぱなしの滞在が50分から35分になった。差分はすべてこの承認で説明できる</li>
+      <li>開発中に数億トークンを使い、ゲートウェイ側の費用は9ドルほど</li>
+      <li>大会の公式Xで紹介され、後日インタビューを受けた</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="tech">
+    <h2 id="tech">使った技術</h2>
+    <ul class="tags" aria-label="使った技術"><li>Next.js</li><li>Firebase / Firestore</li><li>Cloud Run</li><li>Cloud Scheduler / Workflows</li><li>Google Maps</li><li>Gemini 2.5 Flash</li><li>OrcaRouter</li><li>zod</li></ul>
+  </section>
+
+  <section aria-labelledby="look">
+    <h2 id="look">振り返り</h2>
+    <p>UIは褒められましたが、決定論のプランナーや事実を正直に扱う設計は、審査員に刺さりきりませんでした。技術記事を厚く書いても、審査は短時間です。記事は審査の観点に一対一で対応させ、深さより伝わる速さを優先するべきでした。</p>
+    <p>コードを丁寧に書くことと、それが評価に届くことは別の仕事です。次は、良いものを作るだけでなく、良いものだと伝わるところまでやりきります。</p>
+    <p class="links">
+      <a class="ext" href="https://note.com/_k_i_n_o_c_o_/n/nac1534294ab2">振り返り記事（note）<span class="sr-only">（外部サイト）</span></a>
+      <a class="ext" href="https://zenn.dev/bammboo/articles/futari-log-deterministic-planning">技術記事（Zenn）<span class="sr-only">（外部サイト）</span></a>
+    </p>
+  </section>
+
+  <section>
+    <p class="next"><a href="/portfolio/kangal/">← 前の実績：KangaL</a><a href="/portfolio/retail/">次の実績：店舗の改善 →</a></p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">© 伊藤大智</div>
+</footer>
+</body>
+</html>
