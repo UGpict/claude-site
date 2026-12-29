@@ -43,7 +43,7 @@ add('js-size', '7.3', jsGz <= 80 * 1024, `${(jsGz / 1024).toFixed(1)} KB gz`, 'â
 
 const mOut = join(outDir, 'measure.json');
 const runs = full ? 40 : 6, minutes = full ? 30 : 10;
-run('npx', ['vitest', 'run', 'measure'], { RUNS: String(runs), MINUTES: String(minutes), MEASURE_OUT: mOut });
+run('npx', ['vitest', 'run', 'measure/measure.test.ts'], { RUNS: String(runs), MINUTES: String(minutes), MEASURE_OUT: mOut });
 let m = {};
 try { m = JSON.parse(readFileSync(mOut, 'utf8')); } catch {}
 for (const [grid, r] of Object.entries(m)) {
@@ -203,6 +203,18 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   await page.waitForTimeout(300);
   const after = await page.evaluate(() => window.__yakou.audio());
   add('sound-silent-start', '6.5', !before.created && after.created && after.on, `before ${before.created ? 'created' : 'none'}, after ${after.on ? 'on' : 'off'}`, 'no audio until pressed');
+  // v2 11: the sound stops while the tab is hidden, and comes back
+  const setVis = (state) => page.evaluate((v) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  await setVis('hidden');
+  await page.waitForTimeout(300);
+  const hiddenAudio = await page.evaluate(() => window.__yakou.audio());
+  await setVis('visible');
+  await page.waitForTimeout(300);
+  const backAudio = await page.evaluate(() => window.__yakou.audio());
+  add('sound-hidden-tab', '11 (v2)', after.running && !hiddenAudio.running && backAudio.running, `on ${after.running ? 'running' : 'not running'}, hidden ${hiddenAudio.running ? 'running' : 'stopped'}, back ${backAudio.running ? 'running' : 'stopped'}`, 'stops while hidden');
   const g0 = await page.evaluate(() => window.__yakou.gensPerSecond());
   await page.click('.controls .gear');
   await page.click('.controls label');

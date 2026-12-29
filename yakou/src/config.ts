@@ -139,10 +139,22 @@ export const DEX = {
   hitTouch: 28,
   /** pulseDuration: undiscovered creatures breathe with this period, seconds (v2 10: 10–15). Was 3 */
   pulseSeconds: 12,
-  /** name label lifetime, seconds (4.5) */
-  nameSeconds: 2.5,
-  /** collected light flies to the dex over this long, ms */
-  flyMs: 1300,
+  /**
+   * How much an undiscovered creature's swarm brightens at the top of its pulse. 0.25 → 0.1 (v2 10: weaken the highlight a lot;
+   * no rings or markers). The pulse itself stays at pulseSeconds
+   */
+  markPulse: 0.1,
+  /** name label lifetime, seconds (4.5). 2.5 → 4.5 with a 1 s fade in and a 1.5 s fade out (v2 10: quiet fades) */
+  nameSeconds: 4.5,
+  nameFadeIn: 1,
+  nameFadeOut: 1.5,
+  /** collected light flies to the dex over this long, ms. 1300 → 1800: slower, calmer */
+  flyMs: 1800,
+  /** at most this many motes fly to the dex; was one per cell (a Pulsar sent 48). v2 10: fewer particles */
+  flyMotes: 5,
+  /** the dex sits at this opacity until it is needed: hover, focus, an open card, or a few seconds after a find (v2 10) */
+  dexRestOpacity: 0.5,
+  dexLitSeconds: 4,
   /** guarantee (4.2): when the tide starts carrying each rare creature, and how often it repeats */
   guarantee: {
     beaconAfterSeconds: 180,
@@ -151,7 +163,19 @@ export const DEX = {
     pulsarAfterSeconds: 360,
     pulsarAfterCollected: 11,
     repeatSeconds: 40,
+    /**
+     * Phase 3 (v2 10): at 1 gen/s Pond, Ship and Toad no longer turn up reliably by themselves (10 min, nothing collected:
+     * Toad on 4/12 runs, Ship 9/12, Pond 12/12 but as late as 582 s on 96×60; worse on 32×70 and with reduced motion).
+     * From `rareAfter` seconds the tide carries each one that is not collected and has not been on the board for
+     * `rareAbsentSeconds`, then every repeatSeconds while it stays away. Times are seconds the page was shown.
+     */
+    // 1–6 usually appear in the first minutes; the late 420 s entry is only a floor for reduced motion (0.5 gen/s),
+    // where Loaf (96×60) and Glider (32×70) still missed 10 min on 1–2 of 12 runs
+    rareAfter: { 7: 150, 9: 200, 8: 280, 1: 420, 2: 420, 3: 420, 4: 420, 5: 420, 6: 420 } as Record<number, number>,
+    rareAbsentSeconds: 120,
     clearBeacon: 6,
+    /** room cleared around a carried Pond, Ship or Toad */
+    clearRare: 5,
     clearLwss: 6,
     clearPulsar: 12,
   },
@@ -164,8 +188,26 @@ export const FINALE = {
   lifeStart: 6.0,
   lineAt: 8.5,
   choiceAt: 11.5,
-  /** outer generations advance this slowly so each step reads as one breath */
-  genSeconds: 0.5,
+  /** outer generations advance this slowly so each step reads as one breath. 0.5 → 2 (Phase 3: Blinkers blinked twice a second) */
+  genSeconds: 2,
+  /** outer lights rise and fade over these many seconds instead of switching (Phase 3, like the sea's birth/decay) */
+  outerBirth: 1.5,
+  outerDecay: 3,
+  /**
+   * Outer light size as a share of the spacing, and its strength. 0.32 / 0.75 → 1.0 / 0.2 (Phase 3): sharp points on black read as
+   * a starfield (v2 3), and at 0.62 small rings still showed; large faint lights let each sea's cells melt into one soft body
+   */
+  lightSize: 1.0,
+  lightAlpha: 0.2,
+  /**
+   * While the camera is still close the outer lights are huge; their strength is scaled by min(1, lightNearPx / pitch) so the
+   * screen does not wash over (Phase 3: at 2 s the whole screen turned teal). Each outer sea also gets a depth of
+   * depthMin..1, so the field reads as distance rather than an even sprinkle of stars
+   */
+  lightNearPx: 14,
+  depthMin: 0.35,
+  /** our sea breathes on this period, seconds. ~3 → 12 (same as the dex pulse) */
+  breatheSeconds: 12,
   /** final spacing of the outer lights, css px. 14 → 7: at 14 the shapes read as a lattice of squares (6.1) */
   pitchPx: 7,
   /** outer grid size (odd, so the Blinker sits in the middle). 161×121 → 261×161: at 7 px it must cover a 1440×900 screen */
@@ -183,23 +225,44 @@ export const FINALE = {
   latticeJitter: 2,
   /** each outer light is drawn off its cell centre by up to this fraction of the spacing */
   lightJitter: 0.3,
-  /** share of lattice slots that hold a sea */
-  fill: 0.7,
+  /** share of lattice slots that hold a sea. 0.7 → 0.3 (Phase 3: at 0.45 still an even sprinkle; more dark between them, v2 3) */
+  fill: 0.3,
   /** still lifes and oscillators only: nothing that grows or travels */
   otherKinds: [1, 2, 4, 5, 6, 7, 8, 9, 10] as readonly number[],
 };
 
 export const SOUND = {
-  master: 0.5,
-  /** drone partials (A1 and E2) and how they breathe */
+  /** overall level. 0.5 → 0.32 (v2 11: quiet) */
+  master: 0.32,
+  /** seconds for the sound to come in after the button (the drone takes twice as long) */
+  fadeInSeconds: 2.5,
+  /** low-pass over everything, Hz (v2 11: no sharp highs). The highest note (880 Hz) and its faint octave (1.76 kHz) sit under it */
+  topCutoff: 2400,
+  /** drone partials (A1 and E2) */
   droneHz: [55, 82.41] as readonly number[],
   droneGain: 0.22,
   droneCutoff: 420,
-  droneBreathHz: 0.07,
-  /** species notes: major pentatonic from A3, two and a half octaves for 12 species */
-  baseHz: 220,
-  noteGain: 0.18,
-  noteSeconds: 2.4,
+  /**
+   * The drone breathes on two slow cycles that never line up (gain, then filter), periods ≈ 32 s and 21 s; was one 14 s
+   * sine, which read as a loop (v2 11). driftHz / driftCents move the upper partial a few cents over ≈ 77 s.
+   */
+  droneBreathHz: [0.031, 0.047] as readonly number[],
+  driftHz: 0.013,
+  driftCents: 6,
+  /** species notes: major pentatonic from 196 Hz (G3; was A3 220), two and a half octaves for 12 species */
+  baseHz: 196,
+  noteGain: 0.16,
+  /** note attack 0.02 → 0.12 s (v2 11: soft start); the note fades on a quarter of noteSeconds */
+  attackSeconds: 0.12,
+  noteSeconds: 2.8,
+  octaveGain: 0.1,
+  /** notes within duckSeconds of each other share the level: the n-th is 1 / n as loud (v2 11: no pile-up) */
+  duckSeconds: 2,
+  /** the collect note's tail: a short echo through a dark filter */
+  echoSend: 0.35,
+  echoSeconds: 0.38,
+  echoFeedback: 0.38,
+  echoCutoff: 1100,
 };
 
 export const QUALITY = {

@@ -1,0 +1,362 @@
+{
+  "96x60@1": {
+    "rows": [
+      {
+        "id": 1,
+        "name": "Block",
+        "seenRuns": 12,
+        "median": 1,
+        "worst": 24
+      },
+      {
+        "id": 2,
+        "name": "Blinker",
+        "seenRuns": 12,
+        "median": 19,
+        "worst": 50
+      },
+      {
+        "id": 3,
+        "name": "Glider",
+        "seenRuns": 12,
+        "median": 12,
+        "worst": 131
+      },
+      {
+        "id": 4,
+        "name": "Beehive",
+        "seenRuns": 12,
+        "median": 77,
+        "worst": 103
+      },
+      {
+        "id": 5,
+        "name": "Loaf",
+        "seenRuns": 12,
+        "median": 113,
+        "worst": 145
+      },
+      {
+        "id": 6,
+        "name": "Boat",
+        "seenRuns": 12,
+        "median": 114,
+        "worst": 255
+      },
+      {
+        "id": 7,
+        "name": "Pond",
+        "seenRuns": 12,
+        "median": 152,
+        "worst": 152
+      },
+      {
+        "id": 8,
+        "name": "Ship",
+        "seenRuns": 12,
+        "median": 215,
+        "worst": 282
+      },
+      {
+        "id": 9,
+        "name": "Toad",
+        "seenRuns": 12,
+        "median": 202,
+        "worst": 202
+      },
+      {
+        "id": 10,
+        "name": "Beacon",
+        "seenRuns": 12,
+        "median": 182,
+        "worst": 182
+      },
+      {
+        "id": 11,
+        "name": "LWSS",
+        "seenRuns": 12,
+        "median": 242,
+        "worst": 242
+      },
+      {
+        "id": 12,
+        "name": "Pulsar",
+        "seenRuns": 12,
+        "median": 362,
+        "worst": 362
+      }
+    ],
+    "runs": 12,
+    "minutes": 10
+  },
+  "96x60@0.5": {
+    "rows": [
+      {
+        "id": 1,
+        "name": "Block",
+        "seenRuns": 12,
+        "median": 2,
+        "worst": 48
+      },
+      {
+        "id": 2,
+        "name": "Blinker",
+        "seenRuns": 12,
+        "median": 38,
+        "worst": 100
+      },
+      {
+        "id": 3,
+        "name": "Glider",
+        "seenRuns": 12,
+        "median": 24,
+        "worst": 200
+      },
+      {
+        "id": 4,
+        "name": "Beehive",
+        "seenRuns": 12,
+        "median": 158,
+        "worst": 256
+      },
+      {
+        "id": 5,
+        "name": "Loaf",
+        "seenRuns": 12,
+        "median": 192,
+        "worst": 422
+      },
+      {
+        "id": 6,
+        "name": "Boat",
+        "seenRuns": 12,
+        "median": 202,
+        "worst": 400
+      },
+      {
+        "id": 7,
+        "name": "Pond",
+        "seenRuns": 12,
+        "median": 152,
+        "worst": 152
+      },
+      {
+        "id": 8,
+        "name": "Ship",
+        "seenRuns": 12,
+        "median": 282,
+        "worst": 282
+      },
+      {
+        "id": 9,
+        "name": "Toad",
+        "seenRuns": 12,
+        "median": 202,
+        "worst": 202
+      },
+      {
+        "id": 10,
+        "name": "Beacon",
+        "seenRuns": 12,
+        "median": 182,
+        "worst": 182
+      },
+      {
+        "id": 11,
+        "name": "LWSS",
+        "seenRuns": 12,
+        "median": 242,
+        "worst": 242
+      },
+      {
+        "id": 12,
+        "name": "Pulsar",
+        "seenRuns": 12,
+        "median": 362,
+        "worst": 362
+      }
+    ],
+    "runs": 12,
+    "minutes": 10
+  },
+  "32x70@1": {
+    "rows": [
+      {
+        "id": 1,
+        "name": "Block",
+        "seenRuns": 12,
+        "median": 1,
+        "worst": 24
+      },
+      {
+        "id": 2,
+        "name": "Blinker",
+        "seenRuns": 12,
+        "median": 20,
+        "worst": 53
+      },
+      {
+        "id": 3,
+        "name": "Glider",
+        "seenRuns": 12,
+        "median": 71,
+        "worst": 219
+      },
+      {
+        "id": 4,
+        "name": "Beehive",
+        "seenRuns": 12,
+        "median": 46,
+        "worst": 76
+      },
+      {
+        "id": 5,
+        "name": "Loaf",
+        "seenRuns": 12,
+        "median": 86,
+        "worst": 386
+      },
+      {
+        "id": 6,
+        "name": "Boat",
+        "seenRuns": 12,
+        "median": 129,
+        "worst": 250
+      },
+      {
+        "id": 7,
+        "name": "Pond",
+        "seenRuns": 12,
+        "median": 152,
+        "worst": 152
+      },
+      {
+        "id": 8,
+        "name": "Ship",
+        "seenRuns": 12,
+        "median": 282,
+        "worst": 282
+      },
+      {
+        "id": 9,
+        "name": "Toad",
+        "seenRuns": 12,
+        "median": 202,
+        "worst": 202
+      },
+      {
+        "id": 10,
+        "name": "Beacon",
+        "seenRuns": 12,
+        "median": 182,
+        "worst": 182
+      },
+      {
+        "id": 11,
+        "name": "LWSS",
+        "seenRuns": 12,
+        "median": 242,
+        "worst": 242
+      },
+      {
+        "id": 12,
+        "name": "Pulsar",
+        "seenRuns": 12,
+        "median": 362,
+        "worst": 442
+      }
+    ],
+    "runs": 12,
+    "minutes": 10
+  },
+  "32x70@0.5": {
+    "rows": [
+      {
+        "id": 1,
+        "name": "Block",
+        "seenRuns": 12,
+        "median": 2,
+        "worst": 48
+      },
+      {
+        "id": 2,
+        "name": "Blinker",
+        "seenRuns": 12,
+        "median": 40,
+        "worst": 106
+      },
+      {
+        "id": 3,
+        "name": "Glider",
+        "seenRuns": 12,
+        "median": 126,
+        "worst": 462
+      },
+      {
+        "id": 4,
+        "name": "Beehive",
+        "seenRuns": 12,
+        "median": 92,
+        "worst": 202
+      },
+      {
+        "id": 5,
+        "name": "Loaf",
+        "seenRuns": 12,
+        "median": 172,
+        "worst": 422
+      },
+      {
+        "id": 6,
+        "name": "Boat",
+        "seenRuns": 12,
+        "median": 200,
+        "worst": 330
+      },
+      {
+        "id": 7,
+        "name": "Pond",
+        "seenRuns": 12,
+        "median": 152,
+        "worst": 152
+      },
+      {
+        "id": 8,
+        "name": "Ship",
+        "seenRuns": 12,
+        "median": 282,
+        "worst": 282
+      },
+      {
+        "id": 9,
+        "name": "Toad",
+        "seenRuns": 12,
+        "median": 202,
+        "worst": 202
+      },
+      {
+        "id": 10,
+        "name": "Beacon",
+        "seenRuns": 12,
+        "median": 182,
+        "worst": 182
+      },
+      {
+        "id": 11,
+        "name": "LWSS",
+        "seenRuns": 12,
+        "median": 242,
+        "worst": 242
+      },
+      {
+        "id": 12,
+        "name": "Pulsar",
+        "seenRuns": 12,
+        "median": 362,
+        "worst": 482
+      }
+    ],
+    "runs": 12,
+    "minutes": 10
+  }
+}

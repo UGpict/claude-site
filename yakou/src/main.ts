@@ -150,6 +150,7 @@ setInterval(() => { if (document.visibilityState === 'visible') persist(); }, SA
 // ---- dex (4.5) ----
 const ui = document.getElementById('ui')!;
 const dex = new DexBar(ui, collected);
+document.documentElement.style.setProperty('--dex-rest', String(DEX.dexRestOpacity));
 
 function collect(f: Found): void {
   const sp = SPECIES.find((s) => s.id === f.id)!;
@@ -157,6 +158,7 @@ function collect(f: Found): void {
   const b = boxOf(f);
   showName(layer, sp, (b.x0 + b.x1) / 2, b.y0 - 10);
   const points = f.cells.map(([x, y]) => toCss(x, y));
+  dex.light();
   flyToDex(layer, points, dex.slotCenter(f.id), isReduced()).then(() => dex.refresh());
   live.textContent = `${sp.ja}（${sp.name}）を見つけた。${TOTAL}種のうち${collected.size}種め。`;
   sound.collect(f.id);
@@ -332,9 +334,6 @@ if (hud) { hud.className = 'debug'; document.body.append(hud); }
 function generation(period: number): void {
   life.step();
   if (!calm) tide.update(period, life);
-  for (const id of guarantee.update(period, collected, seen)) {
-    tide.launch({ cells: speciesCells(id), x: rng.int(life.w), y: rng.int(life.h), o: rng.int(8), clearRadius: carryRadius(id) });
-  }
   if (life.generation % DEX.scanEveryGens === 0) scan();
 }
 
@@ -350,6 +349,12 @@ function frame(now: number): void {
   if (acc >= period) acc = acc % period;
   if (steps > 0) renderer.upload(life, marks);
 
+  // the guarantee counts seconds the sea was shown, not generations (v2 10); the loop stops while the tab is hidden
+  if (!finale && !calm) {
+    for (const id of guarantee.update(dt, collected, seen, found.map((f) => f.id))) {
+      tide.launch({ cells: speciesCells(id), x: rng.int(life.w), y: rng.int(life.h), o: rng.int(8), clearRadius: carryRadius(id) });
+    }
+  }
   fx.distort = !isReduced();
   fx.update(dt, time);
   fx.prune(time);
@@ -397,6 +402,7 @@ function frame(now: number): void {
 // Stop simulation and drawing while hidden (7.3); save on the way out (7.4).
 document.addEventListener('visibilitychange', () => {
   const visible = document.visibilityState === 'visible';
+  sound.setHidden(!visible);
   if (visible && !running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
   else if (!visible) { running = false; persist(); }
 });
@@ -413,7 +419,7 @@ if (debug) {
     gensPerSecond: () => 1 / genPeriod(),
     adapt: () => adapt,
     quality: () => quality.level,
-    audio: () => ({ created: sound.created, on: sound.on }),
+    audio: () => ({ created: sound.created, on: sound.on, running: sound.running }),
     firstFrameAt: () => firstFrameAt,
     finale: () => (finale ? { line: document.querySelector('.finale-panel .line')?.textContent ?? '', choices: !document.querySelector<HTMLElement>('.finale-panel .choices')!.hidden, oursAlive: finale.oursAlive() } : null),
   };

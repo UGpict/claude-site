@@ -13,6 +13,8 @@ export class Finale {
   private g: CanvasRenderingContext2D;
   private panel: HTMLElement;
   private outer: Life;
+  /** eased light per outer cell (Phase 3): births rise and deaths fade instead of switching */
+  private glow: Float32Array;
   private t = 0;
   private genAcc = 0;
   private done = false;
@@ -44,6 +46,7 @@ export class Finale {
       b.addEventListener('click', (e) => { e.stopPropagation(); this.close(b.dataset.c as 'back' | 'new'); }));
 
     this.outer = buildOuter(rng);
+    this.glow = Float32Array.from(this.outer.cells, (c) => (c ? 1 : 0));
     this.cx = Math.floor(this.outer.w / 2); this.cy = Math.floor(this.outer.h / 2);
 
     this.onKey = this.onKey.bind(this);
@@ -86,17 +89,20 @@ export class Finale {
     const pitch = Math.exp(Math.log(Math.max(W, H)) * (1 - ease) + Math.log(pitchEnd) * ease);
     const scale = pitch / Math.max(W, H);
 
+    let seaShown: number;
     if (this.reduced) {
       // no camera move: fade to dark, then the wide view fades in (7.5)
       const k = Math.min(1, t / F.pullEnd);
-      this.sea.style.opacity = String(Math.max(0, 1 - k * 2));
+      seaShown = Math.max(0, 1 - k * 2);
+      this.sea.style.opacity = String(seaShown);
       this.sea.style.transform = '';
       this.overlay.style.opacity = String(Math.max(0, k * 2 - 1));
     } else {
       this.sea.style.transformOrigin = '50% 50%';
       this.sea.style.transform = `scale(${scale})`;
-      this.sea.style.opacity = String(Math.max(0, Math.min(1, (scale - 0.004) / 0.03)));
-      this.overlay.style.opacity = String(Math.min(1, z * 2.5));
+      seaShown = Math.max(0, Math.min(1, (scale - 0.004) / 0.03));
+      this.sea.style.opacity = String(seaShown);
+      this.overlay.style.opacity = String(Math.min(1, z * 2));
     }
 
     // the outer seas start living, one generation at a time
@@ -104,8 +110,14 @@ export class Finale {
       this.genAcc += dt;
       if (this.genAcc >= F.genSeconds) { this.genAcc -= F.genSeconds; this.outer.step(); }
     }
+    const kb = 1 - Math.exp(-dt / (F.outerBirth / 3)), kd = 1 - Math.exp(-dt / (F.outerDecay / 3));
+    const cells = this.outer.cells, glow = this.glow;
+    for (let i = 0; i < glow.length; i++) {
+      const cur = glow[i]!, target = cells[i] ? 1 : 0;
+      if (cur !== target) glow[i] = Math.abs(target - cur) < 0.002 ? target : cur + (target - cur) * (target ? kb : kd);
+    }
     const shownPitch = this.reduced ? pitchEnd : pitch;
-    this.draw(W, H, shownPitch, t);
+    this.draw(W, H, shownPitch, t, seaShown);
 
     const line = this.panel.querySelector('.line')!;
     if (t >= F.lineAt && !line.textContent) line.textContent = 'この海も、ひとつの光だった。';
@@ -118,29 +130,33 @@ export class Finale {
     this.raf = requestAnimationFrame((n) => this.frame(n));
   }
 
-  private draw(W: number, H: number, pitch: number, t: number): void {
+  private draw(W: number, H: number, pitch: number, t: number, seaShown: number): void {
     const g = this.g;
     g.clearRect(0, 0, W, H);
     g.globalCompositeOperation = 'lighter';
     const o = this.outer, cx = W / 2, cy = H / 2;
-    const r = Math.max(1.2, pitch * 0.32);
+    const r = Math.max(1.2, pitch * FINALE.lightSize);
+    const near = Math.min(1, FINALE.lightNearPx / pitch);
     const span = Math.ceil(Math.max(W, H) / pitch / 2) + 1;
     for (let dy = -span; dy <= span; dy++) for (let dx = -span; dx <= span; dx++) {
       const gx = this.cx + dx, gy = this.cy + dy;
       if (gx < 0 || gy < 0 || gx >= o.w || gy >= o.h) continue;
       if (dx === 0 && dy === 0) continue; // ours is drawn on its own
       const i = gy * o.w + gx;
-      const alive = o.cells[i]!, dead = o.dead[i]!;
-      if (!alive && dead > 6) continue;
-      const a = alive ? 0.75 : (1 - dead / 7) * 0.35;
+      const lit = this.glow[i]!;
+      if (lit < 0.01) continue;
+      const L = FINALE.lattice;
+      const depth = FINALE.depthMin + (1 - FINALE.depthMin) * hash(Math.floor(gx / L) + 0.25, Math.floor(gy / L) + 0.75);
+      const a = lit * FINALE.lightAlpha * near * depth;
       const age = o.age[i]!;
-      const col = !alive ? COLORS.afterglow : age > 40 ? COLORS.elder : age > 6 ? COLORS.mature : COLORS.young;
+      const col = !o.cells[i] ? COLORS.afterglow : age > 40 ? COLORS.elder : age > 6 ? COLORS.mature : COLORS.young;
       const jx = (hash(gx, gy) - 0.5) * 2 * FINALE.lightJitter, jy = (hash(gy + 0.5, gx) - 0.5) * 2 * FINALE.lightJitter;
       this.dot(cx + (dx + jx) * pitch, cy + (dy + jy) * pitch, r, col, a);
     }
     // our sea: always alive, breathing softly
-    const breathe = 0.85 + 0.15 * Math.sin(t * 2.1);
-    this.dot(cx, cy, r * 1.15, COLORS.newborn, Math.min(1, 0.4 + t / 4) * breathe);
+    const breathe = 0.85 + 0.15 * Math.sin((t / FINALE.breatheSeconds) * Math.PI * 2);
+    // it takes over from the sea image as that fades, so it never becomes a screen-wide glow while the camera is close
+    this.dot(cx, cy, r * 1.15, COLORS.newborn, Math.min(1, 0.4 + t / 4) * breathe * (1 - seaShown));
     g.globalCompositeOperation = 'source-over';
   }
 

@@ -76,6 +76,15 @@ export class DexBar {
     addEventListener('pointerdown', (e) => { if (this.open !== null && !this.el.contains(e.target as Node)) this.close(); });
   }
 
+  private litTimer = 0;
+
+  /** v2 10: the dex comes forward for a moment after a find, then settles back */
+  light(): void {
+    this.el.classList.add('lit');
+    clearTimeout(this.litTimer);
+    this.litTimer = window.setTimeout(() => this.el.classList.remove('lit'), DEX.dexLitSeconds * 1000);
+  }
+
   refresh(): void {
     this.count.textContent = `図鑑 ${this.known.size} / ${SPECIES.length}`;
     for (const sp of SPECIES) {
@@ -127,9 +136,14 @@ export class DexBar {
   }
 }
 
-/** Collected light: the creature's cells rise as motes and stream into the dex slot (4.5). */
-export function flyToDex(layer: HTMLElement, points: [number, number][], to: [number, number], reduced: boolean): Promise<void> {
+/**
+ * Collected light: a few of the creature's cells rise as motes and drift into the dex slot (4.5).
+ * v2 10: at most DEX.flyMotes motes, spread over the shape (was one per cell), slower and fainter.
+ */
+export function flyToDex(layer: HTMLElement, all: [number, number][], to: [number, number], reduced: boolean): Promise<void> {
   const anims: Promise<unknown>[] = [];
+  const n = Math.min(DEX.flyMotes, all.length);
+  const points = Array.from({ length: n }, (_, i) => all[Math.floor(((i + 0.5) * all.length) / n)]!);
   points.forEach(([x, y], i) => {
     const d = document.createElement('i');
     d.className = 'mote';
@@ -139,11 +153,11 @@ export function flyToDex(layer: HTMLElement, points: [number, number][], to: [nu
     const frames = reduced
       ? [{ opacity: 1 }, { opacity: 0 }]
       : [
-          { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 },
-          { transform: `translate(calc(-50% + ${(Math.random() - 0.5) * 18}px), calc(-50% - 26px)) scale(1.2)`, opacity: 1, offset: 0.3 },
-          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.4)`, opacity: 0.2 },
+          { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 },
+          { transform: `translate(calc(-50% + ${(Math.random() - 0.5) * 14}px), calc(-50% - 18px)) scale(1)`, opacity: 0.7, offset: 0.3 },
+          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.5)`, opacity: 0 },
         ];
-    const a = d.animate(frames, { duration: DEX.flyMs + i * 25, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    const a = d.animate(frames, { duration: DEX.flyMs + i * 90, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
     anims.push(a.finished.then(() => d.remove(), () => d.remove()));
   });
   return Promise.all(anims).then(() => undefined);
@@ -160,8 +174,10 @@ export function showName(layer: HTMLElement, sp: Species, x: number, y: number, 
   el.style.left = `${x}px`; el.style.top = `${y}px`;
   layer.append(el);
   if (!small) {
-    el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }],
-      { duration: DEX.nameSeconds * 1000, fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
+    // a quiet fade in and out (v2 10)
+    const T = DEX.nameSeconds;
+    el.animate([{ opacity: 0 }, { opacity: 0.9, offset: DEX.nameFadeIn / T }, { opacity: 0.9, offset: 1 - DEX.nameFadeOut / T }, { opacity: 0 }],
+      { duration: T * 1000, easing: 'ease-in-out', fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
   }
   return el;
 }

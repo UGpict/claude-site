@@ -92,7 +92,10 @@
   .switch:focus-visible { outline-offset: 3px; border-radius: 14px; }
 
   /* dex along the bottom, with its count above */
-  .dex { position: fixed; left: 50%; bottom: calc(8px + var(--safe-b)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
+  .dex { position: fixed; left: 50%; bottom: calc(8px + var(--safe-b)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
+    opacity: var(--dex-rest, .5); transition: opacity 1.2s ease; }
+  /* v2 10: the dex is quiet until it is needed */
+  .dex:hover, .dex:focus-within, .dex.lit, .dex:has(.card:not([hidden])) { opacity: 1; transition-duration: .4s; }
   .dex .count { margin: 0 0 2px; color: var(--text-2); font: 12px/1 var(--ui-font); letter-spacing: .06em; font-variant-numeric: tabular-nums; }
   .dex ol { display: grid; grid-template-columns: repeat(12, 44px); margin: 0; padding: 0; list-style: none; }
   .dex button { width: 44px; height: 44px; padding: 11px; border: 0; border-radius: 12px; background: none; cursor: default; display: block; }
@@ -152,6 +155,7 @@
     .popover { background: var(--material-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
   @media (prefers-contrast: more) {
+    .dex { opacity: 1; }
     :root { --text-2: var(--text); --text-3: rgba(185,207,209,.85); --hairline: rgba(185,207,209,.4); --material: var(--material-solid); }
     .back, .icon-button { opacity: 1; }
     .dex button circle { opacity: .35; }
@@ -164,7 +168,7 @@
   .label { position: absolute; margin: 0; transform: translate(-50%, -100%); white-space: nowrap; font-size: 15px; letter-spacing: .08em;
     text-shadow: 0 0 10px #03131B, 0 0 4px #03131B; }
   .label.small { font-size: 13px; opacity: .85; }
-  .mote { position: absolute; width: 7px; height: 7px; border-radius: 50%; transform: translate(-50%, -50%);
+  .mote { position: absolute; width: 6px; height: 6px; border-radius: 50%; transform: translate(-50%, -50%);
     background: radial-gradient(circle, #79C7BD 0 30%, rgba(72,174,169,.6) 55%, rgba(72,174,169,0) 72%); }
   .debug { position: fixed; left: 8px; top: 8px; margin: 0; z-index: 9; font: 12px/1.5 ui-monospace, monospace; color: #B9CFD1; background: rgba(3,19,27,.7); padding: 6px 8px; pointer-events: none; }
 </style>

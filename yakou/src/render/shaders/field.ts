@@ -94,6 +94,7 @@ uniform vec4 uTapT;      // rise start, rise end, fade start, fade end (s)
 uniform vec4 uTapR;      // radius start, radius end (css px), spread start, spread end (s)
 uniform float uTapLight;
 uniform float uWakeHead;
+uniform float uMarkK;    // how much an undiscovered creature brightens at the top of its pulse
 uniform vec4 uRippleK;   // speed, width, distort, light
 uniform float uRippleSeconds;
 uniform vec4 uWake[MAX_WAKE];
@@ -224,7 +225,7 @@ void main() {
   // bright in the dense middle, falling off softly, so it reads as light in water.
   float d1n = d1 / uSwarm.z;
   float swarm = smoothstep(uSwarm.y, uSwarm.z, d1) * 0.3 + 0.7 * (1.0 - exp(-d1n * d1n * 0.7));
-  swarm *= 1.0 + 0.25 * mark * uPulse;
+  swarm *= 1.0 + uMarkK * mark * uPulse;
   vec3 waterCol = mix(uMature, tint(f2.g / max(d2, 1e-4) * 4.0, 0.0), 0.5);
 
   // Layer 1: each cell's faint core, nudged off the lattice

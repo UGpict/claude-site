@@ -109,6 +109,33 @@ describe('guarantee (spec 4.2)', () => {
     expect(ids).not.toContain(10);
   });
 
+  it('carries Pond, Ship and Toad only while they stay away (v2 10)', () => {
+    const g = new Guarantee();
+    const carried: [number, number][] = [];
+    // Toad shows up by itself at 100 s and stays until 150 s; Pond and Ship never do
+    for (let i = 0; i < 3500; i++) {
+      const present = g.seconds >= 100 && g.seconds < 150 ? [9] : [];
+      for (const id of g.update(0.1, new Set(), new Set(), present)) if (id >= 7 && id <= 9) carried.push([Math.round(g.seconds), id]);
+    }
+    const at = (id: number): number[] => carried.filter(([, x]) => x === id).map(([t]) => t);
+    expect(at(7)[0]).toBe(150);
+    expect(at(8)[0]).toBe(280);
+    // Toad was last seen at 150 s, so it is not carried before 270 s (120 s away), though its start time is 200 s
+    expect(at(9)[0]).toBe(270);
+    expect(at(7).slice(0, 3)).toEqual([150, 190, 230]);
+  });
+
+  it('stops carrying a rare creature once it is collected', () => {
+    const g = new Guarantee();
+    const collected = new Set<number>();
+    const ids: number[] = [];
+    for (let i = 0; i < 2000; i++) {
+      if (g.seconds > 160) collected.add(7);
+      ids.push(...g.update(0.1, collected, new Set()).filter((id) => id === 7));
+    }
+    expect(ids).toEqual([7]);
+  });
+
   it('starts LWSS at 10 collected and Pulsar at 11, before their time limits', () => {
     const g = new Guarantee();
     const ten = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);

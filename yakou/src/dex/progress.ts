@@ -18,15 +18,19 @@ export interface Saved {
 
 /** 4.2: which rare creatures the tide should carry, counted in visible seconds. */
 export class Guarantee {
+  /** seconds the page has been shown (v2 10: real time, not generations) */
   seconds = 0;
   private nextAt = new Map<number, number>();
+  private lastSeen = new Map<number, number>();
 
   /**
    * @param seen ids that have appeared on the board at least once
+   * @param present ids on the board right now (for Pond, Ship and Toad, which are carried while they stay away)
    * @returns ids to carry now
    */
-  update(dt: number, collected: ReadonlySet<number>, seen: ReadonlySet<number>): number[] {
+  update(dt: number, collected: ReadonlySet<number>, seen: ReadonlySet<number>, present: Iterable<number> = []): number[] {
     this.seconds += dt;
+    for (const id of present) this.lastSeen.set(id, this.seconds);
     const g = DEX.guarantee, t = this.seconds, n = collected.size;
     const due: number[] = [];
     const want = (id: number, active: boolean): void => {
@@ -38,13 +42,19 @@ export class Guarantee {
     want(10, (t >= g.beaconAfterSeconds && !seen.has(10)) || this.nextAt.has(10));
     want(11, t >= g.lwssAfterSeconds || n >= g.lwssAfterCollected);
     want(12, t >= g.pulsarAfterSeconds || n >= g.pulsarAfterCollected);
+    for (const [k, after] of Object.entries(g.rareAfter)) {
+      const id = Number(k);
+      const away = t - (this.lastSeen.get(id) ?? -Infinity) >= g.rareAbsentSeconds;
+      // once carrying has started it repeats every repeatSeconds until the creature shows up or is collected
+      want(id, t >= after && away);
+    }
     return due;
   }
 }
 
 export function carryRadius(id: number): number {
   const g = DEX.guarantee;
-  return id === 12 ? g.clearPulsar : id === 11 ? g.clearLwss : g.clearBeacon;
+  return id === 12 ? g.clearPulsar : id === 11 ? g.clearLwss : id === 10 ? g.clearBeacon : g.clearRare;
 }
 
 export function speciesCells(id: number): Cells {

@@ -1,4 +1,4 @@
-import { COLORS, FX, RENDER, type Style } from '../config';
+import { COLORS, DEX, FX, RENDER, type Style } from '../config';
 import type { Life } from '../sim/life';
 import { compile, createTarget, deleteTarget, floatTargetsWork, hexToRgb, uniforms, type Target, type Uniforms } from './gl';
 import { packState } from './state';
@@ -108,7 +108,7 @@ class GLRenderer implements Renderer {
       'uGlow', 'uField', 'uWater', 'uGrid', 'uCss', 'uOffset', 'uCell', 'uTime',
       'uDeep', 'uMid', 'uSurface', 'uAfter', 'uNewborn', 'uYoung', 'uMature', 'uElder', 'uRare',
       'uCore', 'uCoreFade', 'uFresh', 'uSwarm', 'uWaterI', 'uSurfaceLight', 'uExposure', 'uMaxLight', 'uAdapt', 'uPulse', 'uDither',
-      'uFlow', 'uMotes', 'uRipple', 'uGlowAt', 'uTapT', 'uTapR', 'uTapLight', 'uWakeHead', 'uRippleK', 'uRippleSeconds', 'uWake', 'uWakeAge', 'uWakeK',
+      'uFlow', 'uMotes', 'uRipple', 'uGlowAt', 'uTapT', 'uTapR', 'uTapLight', 'uWakeHead', 'uMarkK', 'uRippleK', 'uRippleSeconds', 'uWake', 'uWakeAge', 'uWakeK',
     ]);
     const vao = gl.createVertexArray();
     if (!vao) throw new Error('vao alloc failed');
@@ -264,6 +264,7 @@ class GLRenderer implements Renderer {
     gl.uniform4f(u.uTapR!, FX.tapRadius[0], FX.tapRadius[1], FX.tapSpread[0], FX.tapSpread[1]);
     gl.uniform1f(u.uTapLight!, FX.tapLight);
     gl.uniform1f(u.uWakeHead!, FX.wakeHeadRise);
+    gl.uniform1f(u.uMarkK!, DEX.markPulse);
     gl.uniform4f(u.uRippleK!, FX.rippleSpeed, FX.rippleWidth, fx.distort ? FX.rippleDistort : 0, FX.rippleLight);
     gl.uniform1f(u.uRippleSeconds!, FX.rippleSeconds);
     for (let i = 0; i < MAX_WAKE; i++) {

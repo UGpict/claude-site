@@ -41,7 +41,7 @@ function longRun(w: number, h: number): void {
   const pct = (v: number): string => `${(v * 100).toFixed(1)}%`;
   const rows = sum.map((s, b) => ({ minutes: `${b * 10}-${b * 10 + 10}`, mean: s / n[b], peak: peak[b], oldShare: old[b] / n[b] }));
   results[`${w}x${h}`] = { rows, over10: over10 / samples, runs: RUNS, minutes: MINUTES };
-  if (process.env.MEASURE_OUT) writeFileSync(process.env.MEASURE_OUT, JSON.stringify(results, null, 2));
+  if (process.env.LONGRUN_OUT) writeFileSync(process.env.LONGRUN_OUT, JSON.stringify(results, null, 2));
   console.log(`\n${w}×${h}, ${RUNS} runs × ${MINUTES} min — time above 10%: ${pct(over10 / samples)}`);
   for (const r of rows) console.log(`  ${r.minutes.padEnd(7)} min  mean ${pct(r.mean)}  peak ${pct(r.peak)}  old still life ${pct(r.oldShare)}`);
 }
