@@ -80,7 +80,9 @@ uniform float uCell, uTime;
 uniform vec3 uDeep, uMid, uSurface;
 uniform vec3 uAfter, uNewborn, uYoung, uMature, uElder, uRare;
 // style
-uniform vec4 uCore;      // intensity, radius, -, -
+uniform vec4 uCore;      // intensity, radius, jitter, vary
+uniform float uCoreFade; // cores fade inside dense swarms
+uniform float uFresh;    // how far a fresh birth leans to the newborn colour
 uniform vec4 uSwarm;     // intensity, edge low, edge high, ink
 uniform float uWaterI, uSurfaceLight, uExposure, uMaxLight, uAdapt, uPulse, uDither;
 uniform vec2 uFlow;      // strength (cells), speed
@@ -131,7 +133,7 @@ vec3 palette(float a) {
 }
 vec3 tint(float age4, float f) {
   vec3 c = palette(age4);
-  c = mix(c, uNewborn, max(f, 0.0) * 0.6);
+  c = mix(c, uNewborn, max(f, 0.0) * uFresh);
   return mix(c, uAfter, max(-f, 0.0));
 }
 
@@ -219,10 +221,16 @@ void main() {
       if (g.r < 0.003) continue;
       // off the lattice: a fixed nudge plus a slow wander of its own, so neighbours never line up for long
       vec2 h = hash2(c);
-      vec2 centre = c + 0.5 + (h - 0.5) * 0.7 + 0.18 * vec2(sin(t * 0.21 + h.x * 6.28), cos(t * 0.17 + h.y * 6.28));
+      vec2 centre = c + 0.5 + (h - 0.5) * uCore.z + 0.18 * vec2(sin(t * 0.21 + h.x * 6.28), cos(t * 0.17 + h.y * 6.28));
       vec2 d = b - centre;
-      core += tint(g.g * 4.0, g.b * 2.0 - 1.0) * g.r * exp(-dot(d, d) / r2);
+      // per-cell spread of brightness and size: alike cores packed together read as a lattice
+      float v = hash(c + 9.2);
+      float k = 1.0 - uCore.w * v;
+      float rr = r2 * (1.0 + uCore.w * (hash(c + 3.7) - 0.5));
+      core += tint(g.g * 4.0, g.b * 2.0 - 1.0) * g.r * k * exp(-dot(d, d) / rr);
     }
+    // inside a dense swarm the body's soft light carries it; beads stay near the edges
+    core *= 1.0 - uCoreFade * smoothstep(0.55, 1.1, d1n);
   }
 
   // Layer 3 is normalised like Layer 2, so the halo reaches the water around a swarm

@@ -232,7 +232,7 @@ export const RENDER = {
   elderDimAges: [12, 90] as const,
 };
 
-export type StyleName = 'deep' | 'plankton' | 'fluid';
+export type StyleName = 'deep' | 'plankton' | 'plankton2' | 'fluid';
 
 /**
  * The three looks compared in Phase 1 (v2 14). They differ in structure, not only colour:
@@ -244,6 +244,12 @@ export interface Style {
   coreIntensity: number;
   /** core radius in cells */
   coreRadius: number;
+  /** coreJitter: how far each core sits off its cell centre, as a share of a cell (0.7 = up to ±0.35) */
+  coreJitter: number;
+  /** coreVary: per-cell spread of core brightness and size (0 = every core alike, which reads as a dot grid when packed) */
+  coreVary: number;
+  /** coreDenseFade: how much cores fade inside a dense swarm (0 = none). The body's soft light carries the interior instead */
+  coreDenseFade: number;
   /** glowIntensity: Layer 2, the swarm light made from the density field */
   glowIntensity: number;
   /** densityRadius: blur of the swarm field, in cells. Larger joins neighbours into one body */
@@ -259,6 +265,8 @@ export interface Style {
   waterIntensity: number;
   /** birthTime: seconds for a new cell's light to rise (exponential; ~95% after this long) */
   birthTime: number;
+  /** freshTint: how far a new birth leans to the newborn colour before settling (0.6 until B2). A brighter flash per birth reads as blinking */
+  freshTint: number;
   /** decayTime: seconds for a dead cell's light to fade (~95% gone after this long) */
   decayTime: number;
   /** particleCount: mote density as a share of the old one (v2 6: 10%) */
@@ -285,30 +293,49 @@ export const STYLES: Record<StyleName, Style> = {
    * and 10% of pixels changed every 250 ms while idle (3% for B) — the darkest look was the most restless
    */
   deep: {
-    coreIntensity: 0.05, coreRadius: 0.4,
+    coreIntensity: 0.05, coreRadius: 0.4, coreJitter: 0.7, coreVary: 0, coreDenseFade: 0,
     glowIntensity: 0.5, densityRadius: 1.2, edgeLow: 0.06, edgeHigh: 0.36,
     bloomRadius: 3, waterIntensity: 0.06,
-    birthTime: 1.5, decayTime: 5,
+    birthTime: 1.5, freshTint: 0.6, decayTime: 5,
     particleCount: 0, particleSpeed: 0.2,
     currentStrength: 0.35, currentSpeed: 0.8, ink: 0,
     surfaceLight: 0.4, exposure: 1.0, maxLight: 0.32,
   },
   /** B: noctiluca. Cells show as soft beads inside a teal body; the water around is lit; a few motes near the swarms */
   plankton: {
-    coreIntensity: 0.42, coreRadius: 0.36,
+    coreIntensity: 0.42, coreRadius: 0.36, coreJitter: 0.7, coreVary: 0, coreDenseFade: 0,
     glowIntensity: 0.42, densityRadius: 1.1, edgeLow: 0.1, edgeHigh: 0.36,
     bloomRadius: 4, waterIntensity: 0.12,
-    birthTime: 1.5, decayTime: 5,
+    birthTime: 1.5, freshTint: 0.6, decayTime: 5,
     particleCount: 0.1, particleSpeed: 0.2,
+    currentStrength: 0.7, currentSpeed: 1, ink: 0.15,
+    surfaceLight: 0.8, exposure: 1.1, maxLight: 0.55,
+  },
+  /**
+   * B2: B adjusted after the owner's review of Phase 1 (2026-12-28). B itself is kept above for comparison.
+   * - cores at 75% of B (0.42 → 0.315); the swarm's soft light (glowIntensity, water) is unchanged
+   * - packed cells read as a dot grid: wider nudge (0.7 → 0.95), per-cell brightness and size spread,
+   *   and cores fade inside dense swarms so the interior is soft light, beads show mostly near the edges
+   * - no free motes (particleCount 0)
+   * - longer easing so less blinks: birth 1.5 → 3.5 s, decay 5 → 9 s, and a fresh birth leans less to the newborn colour (0.6 → 0.25).
+   *   At 2.5 s / 7 s idle flicker only fell from 7.4% to 5.0% of pixels per 250 ms (same run, seed 1)
+   * - the current is the same as B
+   */
+  plankton2: {
+    coreIntensity: 0.315, coreRadius: 0.36, coreJitter: 0.95, coreVary: 0.6, coreDenseFade: 0.6,
+    glowIntensity: 0.42, densityRadius: 1.1, edgeLow: 0.1, edgeHigh: 0.36,
+    bloomRadius: 4, waterIntensity: 0.12,
+    birthTime: 3.5, freshTint: 0.25, decayTime: 9,
+    particleCount: 0, particleSpeed: 0.2,
     currentStrength: 0.7, currentSpeed: 1, ink: 0.15,
     surfaceLight: 0.8, exposure: 1.1, maxLight: 0.55,
   },
   /** C: light dissolving in water. No cells at all; a wide field with a warped ink edge; light lingers twice as long */
   fluid: {
-    coreIntensity: 0, coreRadius: 0.4,
+    coreIntensity: 0, coreRadius: 0.4, coreJitter: 0.7, coreVary: 0, coreDenseFade: 0,
     glowIntensity: 0.5, densityRadius: 1.5, edgeLow: 0.08, edgeHigh: 0.3,
     bloomRadius: 4.5, waterIntensity: 0.1,
-    birthTime: 2.5, decayTime: 10,
+    birthTime: 2.5, freshTint: 0.6, decayTime: 10,
     particleCount: 0.05, particleSpeed: 0.15,
     currentStrength: 1.1, currentSpeed: 0.7, ink: 0.6,
     surfaceLight: 0.6, exposure: 1.0, maxLight: 0.5,

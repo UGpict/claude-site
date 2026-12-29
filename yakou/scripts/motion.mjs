@@ -1,7 +1,7 @@
 // Frame sequences instead of video (v2 13): how much the picture changes, frame to frame.
 //   idle: 30 s untouched from t=60 s, a frame every 250 ms
 //   tap:  one tap at the centre at t=60 s, 15 s watched; brightness within 60 px of the tap over time
-// Usage: node scripts/motion.mjs --styles=deep,plankton,fluid [--dist=<frozen build>] [--label=before]
+// Usage: node scripts/motion.mjs --styles=deep,plankton,fluid [--dist=<frozen build>] [--label=before] [--seed=1] [--idle-only]
 import { createServer, preview } from 'vite';
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,6 +13,7 @@ const label = arg('label', 'now');
 const dist = arg('dist', '');
 const port = Number(arg('port', '5188'));
 const seed = arg('seed', '1');
+const idleOnly = process.argv.includes('--idle-only'); // skip the tap curve when only comparing flicker
 mkdirSync('shots/motion', { recursive: true });
 
 const server = dist
@@ -56,6 +57,11 @@ for (const style of styles.length ? styles : ['']) {
   }
   await page.close();
   const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  if (idleOnly) {
+    out[name] = { idleMeanChange: avg(means), idleP99Change: avg(p99s), idleFlashShare: avg(flashes) };
+    console.log(`${name.padEnd(9)} idle Δmean ${avg(means).toFixed(4)}  Δp99 ${avg(p99s).toFixed(4)}  >0.08 ${(avg(flashes) * 100).toFixed(2)}%`);
+    continue;
+  }
   // tap: brightness near the tap, relative to just before
   page = await open(style);
   const cx = 720, cy = 450, r = 60;

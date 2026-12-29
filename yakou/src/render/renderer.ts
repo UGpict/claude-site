@@ -106,7 +106,7 @@ class GLRenderer implements Renderer {
     this.uComp = uniforms(gl, this.pComp, [
       'uGlow', 'uField', 'uWater', 'uGrid', 'uCss', 'uOffset', 'uCell', 'uTime',
       'uDeep', 'uMid', 'uSurface', 'uAfter', 'uNewborn', 'uYoung', 'uMature', 'uElder', 'uRare',
-      'uCore', 'uSwarm', 'uWaterI', 'uSurfaceLight', 'uExposure', 'uMaxLight', 'uAdapt', 'uPulse', 'uDither',
+      'uCore', 'uCoreFade', 'uFresh', 'uSwarm', 'uWaterI', 'uSurfaceLight', 'uExposure', 'uMaxLight', 'uAdapt', 'uPulse', 'uDither',
       'uFlow', 'uMotes', 'uRipple', 'uRippleK', 'uRippleSeconds', 'uWake', 'uWakeAge', 'uWakeK',
     ]);
     const vao = gl.createVertexArray();
@@ -225,7 +225,9 @@ class GLRenderer implements Renderer {
     c3('uDeep', COLORS.seaDeep); c3('uMid', COLORS.seaMid); c3('uSurface', COLORS.seaSurface);
     c3('uAfter', COLORS.afterglow); c3('uNewborn', COLORS.newborn); c3('uYoung', COLORS.young);
     c3('uMature', COLORS.mature); c3('uElder', COLORS.elder); c3('uRare', COLORS.rare);
-    gl.uniform4f(u.uCore!, st.coreIntensity, st.coreRadius, 0, 0);
+    gl.uniform4f(u.uCore!, st.coreIntensity, st.coreRadius, st.coreJitter, st.coreVary);
+    gl.uniform1f(u.uCoreFade!, st.coreDenseFade);
+    gl.uniform1f(u.uFresh!, st.freshTint);
     gl.uniform4f(u.uSwarm!, st.glowIntensity, st.edgeLow, st.edgeHigh, st.ink);
     gl.uniform1f(u.uWaterI!, st.waterIntensity);
     gl.uniform1f(u.uSurfaceLight!, st.surfaceLight);

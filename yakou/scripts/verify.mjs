@@ -135,10 +135,11 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   await page.waitForTimeout(400);
   const skipped = await page.evaluate(() => window.__yakou.finale()?.choices === true);
   add('finale-skip-close', '5', gone && skipped, `close ${gone}, esc→choice ${skipped}`, 'both');
+  // shown means rendered, not only the hidden attribute: a display rule once showed 沖へ before 12 (2026-12-29)
   await page.goto(`${base}?dex=12&debug=1`);
   await page.waitForTimeout(800);
-  const btn = await page.evaluate(() => !document.querySelector('.offshore').hidden);
-  const btn11 = await (async () => { await page.goto(`${base}?dex=11&debug=1`); await page.waitForTimeout(800); return page.evaluate(() => !document.querySelector('.offshore').hidden); })();
+  const btn = await page.evaluate(() => !document.querySelector('.offshore').hidden && getComputedStyle(document.querySelector('.offshore')).display !== 'none');
+  const btn11 = await (async () => { await page.goto(`${base}?dex=11&debug=1`); await page.waitForTimeout(800); return page.evaluate(() => !document.querySelector('.offshore').hidden && getComputedStyle(document.querySelector('.offshore')).display !== 'none'); })();
   add('finale-button', '5', btn && !btn11, `12 → ${btn ? 'shown' : 'hidden'}, 11 → ${btn11 ? 'shown' : 'hidden'}`, 'only at 12');
   await page.close();
 }

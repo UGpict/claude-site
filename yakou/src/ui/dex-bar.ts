@@ -1,6 +1,7 @@
 import { DEX } from '../config';
 import { SPECIES, type Species } from '../dex/patterns';
 import { bounds } from '../sim/seeds';
+import { icon } from './icons';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -28,12 +29,17 @@ function shapeSvg(sp: Species, known: boolean): SVGSVGElement {
   return svg;
 }
 
-/** The dex (4.5): 12 small dot pictures along the bottom; a found one opens its card. */
+/**
+ * The dex (4.5): 12 small dot pictures along the bottom; a found one opens its card.
+ * HIG pass (2026-12-29): a count of what was found, the card as a popover with a close button,
+ * focus moves into the card and back to its slot, 44 pt targets throughout.
+ */
 export class DexBar {
   readonly el: HTMLElement;
   private items = new Map<number, HTMLButtonElement>();
   private card: HTMLElement;
   private open: number | null = null;
+  private count: HTMLElement;
   onOpen: (() => void) | null = null;
   readonly finaleButton: HTMLButtonElement;
 
@@ -41,6 +47,8 @@ export class DexBar {
     this.el = document.createElement('nav');
     this.el.className = 'dex';
     this.el.setAttribute('aria-label', '図鑑');
+    this.count = document.createElement('p');
+    this.count.className = 'count';
     const list = document.createElement('ol');
     for (const sp of SPECIES) {
       const li = document.createElement('li');
@@ -52,22 +60,24 @@ export class DexBar {
       this.items.set(sp.id, b);
     }
     this.card = document.createElement('div');
-    this.card.className = 'card';
     this.card.hidden = true;
+    this.card.className = 'card popover';
     this.card.setAttribute('role', 'dialog');
+    this.card.tabIndex = -1;
     this.finaleButton = document.createElement('button');
     this.finaleButton.type = 'button';
     this.finaleButton.className = 'offshore';
     this.finaleButton.textContent = '沖へ';
     this.finaleButton.hidden = true;
-    this.el.append(this.card, list, this.finaleButton);
+    this.el.append(this.card, this.count, list, this.finaleButton);
     parent.append(this.el);
     this.refresh();
-    addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.open !== null) this.close(true); });
     addEventListener('pointerdown', (e) => { if (this.open !== null && !this.el.contains(e.target as Node)) this.close(); });
   }
 
   refresh(): void {
+    this.count.textContent = `図鑑 ${this.known.size} / ${SPECIES.length}`;
     for (const sp of SPECIES) {
       const b = this.items.get(sp.id)!;
       const k = this.known.has(sp.id);
@@ -92,19 +102,28 @@ export class DexBar {
     const h = document.createElement('p'); h.className = 'name'; h.textContent = sp.ja;
     const en = document.createElement('span'); en.textContent = sp.name; h.append(en);
     const meta = document.createElement('p'); meta.className = 'meta'; meta.textContent = sp.period === 1 ? '周期 1（動かない）' : `周期 ${sp.period}`;
-    const note = document.createElement('p'); note.textContent = sp.note;
-    this.card.append(h, meta, note);
+    const note = document.createElement('p'); note.className = 'note'; note.textContent = sp.note;
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'close'; x.setAttribute('aria-label', '閉じる'); x.title = '閉じる';
+    x.append(icon('close'));
+    x.addEventListener('click', () => this.close(true));
+    this.card.append(x, h, meta, note);
     this.card.setAttribute('aria-label', sp.ja);
     this.card.hidden = false;
     for (const [i, b] of this.items) b.setAttribute('aria-expanded', String(i === id));
     this.open = id;
+    // keyboard users land in the card; a pointer tap leaves focus where it was
+    if (this.items.get(id)!.matches(':focus-visible')) this.card.focus();
     this.onOpen?.();
   }
 
-  close(): void {
+  /** `restore` puts focus back on the slot that opened the card (Esc, the close button) */
+  close(restore = false): void {
+    const was = this.open;
     this.card.hidden = true;
     this.open = null;
     for (const b of this.items.values()) b.removeAttribute('aria-expanded');
+    if (restore && was !== null) this.items.get(was)!.focus();
   }
 }
 
