@@ -315,14 +315,15 @@ export const STYLES: Record<StyleName, Style> = {
    * B2: B adjusted after the owner's review of Phase 1 (2026-12-28). B itself is kept above for comparison.
    * - cores at 75% of B (0.42 → 0.315); the swarm's soft light (glowIntensity, water) is unchanged
    * - packed cells read as a dot grid: wider nudge (0.7 → 0.95), per-cell brightness and size spread,
-   *   and cores fade inside dense swarms so the interior is soft light, beads show mostly near the edges
+   *   and cores fade inside dense swarms so the interior is soft light, beads show mostly near the edges.
+   *   coreDenseFade 0.6 → 0.35 (owner, 2026-12-29): at 0.6 the big bodies lost almost every bead inside and leaned toward C
    * - no free motes (particleCount 0)
    * - longer easing so less blinks: birth 1.5 → 3.5 s, decay 5 → 9 s, and a fresh birth leans less to the newborn colour (0.6 → 0.25).
    *   At 2.5 s / 7 s idle flicker only fell from 7.4% to 5.0% of pixels per 250 ms (same run, seed 1)
    * - the current is the same as B
    */
   plankton2: {
-    coreIntensity: 0.315, coreRadius: 0.36, coreJitter: 0.95, coreVary: 0.6, coreDenseFade: 0.6,
+    coreIntensity: 0.315, coreRadius: 0.36, coreJitter: 0.95, coreVary: 0.6, coreDenseFade: 0.35,
     glowIntensity: 0.42, densityRadius: 1.1, edgeLow: 0.1, edgeHigh: 0.36,
     bloomRadius: 4, waterIntensity: 0.12,
     birthTime: 3.5, freshTint: 0.25, decayTime: 9,
