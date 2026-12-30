@@ -14,6 +14,7 @@
 <meta property="og:image" content="https://yasashiibai.com/portfolio/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="/portfolio/img/hero.webp">
 <link rel="stylesheet" href="/portfolio/style.css">
 </head>
 <body>
@@ -34,103 +35,132 @@
 
 <main id="top">
   <div class="hero wrap">
-    <h1>伊藤大智</h1>
-    <p class="role">精密研磨の会社で、Web・AI・業務自動化をひとりで作っています。</p>
-    <p class="note">研磨の職人として入社し、いまは研磨1割、PMと開発9割です。</p>
-    <a class="btn" href="#works">実績を見る</a>
+    <div class="hero-text">
+      <h1>伊藤大智</h1>
+      <p class="role">精密研磨の会社で、Web・AI・業務自動化をひとりで作っています。</p>
+      <div class="split" role="img" aria-label="仕事の割合：研磨1割、PMと開発9割">
+        <span class="split-a" style="flex:1">研磨</span><span class="split-b" style="flex:9">PM・開発 9割</span>
+      </div>
+      <a class="btn" href="#works">実績を見る</a>
+    </div>
+    <figure class="hero-img shot">
+      <img src="/portfolio/img/hero.webp" width="1600" height="900" alt="研磨機で金属を磨く手と、横に置かれたノートパソコン">
+      <figcaption class="badge">イメージ</figcaption>
+    </figure>
+  </div>
 
+  <div class="wrap">
     <ul class="stats" aria-label="主な数字">
-      <li><b>受注9件</b><span>立ち上げたBtoBサイト経由。問い合わせ11件中（2026年11月時点）</span></li>
+      <li>
+        <b>受注9件</b>
+        <span class="dots" role="img" aria-label="問い合わせ11件のうち9件が受注"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>
+        <span>BtoBサイト経由。問い合わせ11件中（2026年11月時点）</span>
+      </li>
       <li><b>約7億円規模</b><span>ニトリ全店舗の人時削減につながった提案</span></li>
-      <li><b>2本</b><span>ハッカソンで作り切ったAIエージェント</span></li>
+      <li>
+        <b>2本</b>
+        <span class="minis" aria-hidden="true"><img src="/portfolio/img/kangal.webp" alt="" width="1600" height="900"><img src="/portfolio/img/futarilog.webp" alt="" width="1600" height="900"></span>
+        <span>ハッカソンで作り切ったAIエージェント</span>
+      </li>
     </ul>
   </div>
 
   <section id="works" aria-labelledby="works-h">
     <div class="wrap">
       <h2 id="works-h">実績</h2>
-      <p class="lead">仕事として作り、結果が数字で出ているものです。</p>
 
       <div class="cards">
         <article class="card">
-          <p class="meta"><span class="tag">BtoBサイト</span>2026.03 –</p>
-          <h3>なかった部署サイトを、受注の入口にした</h3>
-          <p class="result">問い合わせ11件、うち受注9件 <small>（2026年11月時点）</small></p>
-          <ul class="detail">
-            <li>受託分析部門のサイトを、HTML未経験から約1か月半でひとりで構築</li>
-            <li>取材・撮影・執筆・SEOまで担当</li>
-            <li>検索から受注までの流れが3つのコンテンツ群で再現。大手グループR&amp;D法人の新規口座も</li>
-            <li>ChatGPTに紹介されて届いた問い合わせが3件</li>
-          </ul>
-          <ul class="tags" aria-label="使った技術"><li>Next.js</li><li>TypeScript</li><li>構造化データ</li><li>GA4</li></ul>
-          <p class="links"><a href="/portfolio/btob-site/">詳しく読む</a></p>
+          <a class="card-img shot" href="/portfolio/btob-site/" tabindex="-1" aria-hidden="true"><img src="/portfolio/img/btob-site.webp" width="1600" height="900" alt="" loading="lazy"><span class="badge">イメージ</span></a>
+          <div class="card-body">
+            <p class="meta"><span class="tag">BtoBサイト</span>2026.03 –</p>
+            <h3>受託分析部門のBtoBサイト</h3>
+            <div class="viz">
+              <span class="dots lg" role="img" aria-label="問い合わせ11件のうち9件が受注"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>
+              <p class="viz-cap"><b>問い合わせ11件 → 受注9件</b> <small>（2026年11月時点）</small></p>
+            </div>
+            <ul class="tags" aria-label="使った技術"><li>Next.js</li><li>TypeScript</li><li>構造化データ</li><li>GA4</li></ul>
+            <p class="links"><a href="/portfolio/btob-site/">詳しく読む</a></p>
+          </div>
         </article>
 
         <article class="card">
-          <p class="meta"><span class="tag">業務自動化</span>2025.09 –</p>
-          <h3>手作業を、仕組みに置き換える</h3>
-          <p class="result">現場で困ったことを仕組みにして、すべて稼働中</p>
-          <ul class="detail">
-            <li>中古機器を4サイト横断で検索し、条件に合うものを定期メールで通知</li>
-            <li>温湿度の監視と自動アラート、月次レポート、月次の経理処理</li>
-            <li>社内向けシステムを設計から構築までひとりで</li>
-            <li>展示会の接客の型を作り直し、ヒアリングシート回収が2年で5倍</li>
-          </ul>
-          <ul class="tags" aria-label="使った技術"><li>Google Apps Script</li><li>AWS</li><li>LINE公式アカウント</li></ul>
-          <p class="links"><a href="/portfolio/automation/">詳しく読む</a></p>
+          <a class="card-img shot" href="/portfolio/automation/" tabindex="-1" aria-hidden="true"><img src="/portfolio/img/automation.webp" width="1600" height="900" alt="" loading="lazy"><span class="badge">イメージ</span></a>
+          <div class="card-body">
+            <p class="meta"><span class="tag">業務自動化</span>2025.09 –</p>
+            <h3>社内の業務自動化</h3>
+            <div class="viz">
+              <ol class="flow" aria-label="紙と手作業を、プログラムに置き換え、いまも稼働中">
+                <li>紙・手作業</li><li>プログラム</li><li class="on">稼働中</li>
+              </ol>
+              <div class="bars" role="img" aria-label="展示会のヒアリングシート回収が2年で5倍">
+                <span class="bar-label">展示会のシート回収</span>
+                <span class="bar" style="--w:20%"><em>2年前</em></span>
+                <span class="bar on" style="--w:100%"><em>いま 5倍</em></span>
+              </div>
+            </div>
+            <ul class="tags" aria-label="使った技術"><li>Google Apps Script</li><li>AWS</li><li>LINE公式アカウント</li></ul>
+            <p class="links"><a href="/portfolio/automation/">詳しく読む</a></p>
+          </div>
         </article>
 
         <article class="card">
-          <p class="meta"><span class="tag">AIエージェント</span>2026.07</p>
-          <h3>KangaL：ビジネスメール詐欺の検知</h3>
-          <p class="result">詐欺メールを6つの心理レバーに分解し、文面の構造で検知</p>
-          <ul class="detail">
-            <li>緊急性・権威・誘因・行動要求・個人化・孤立化で文面を読む</li>
-            <li>攻撃役と防御役のエージェントを対抗させて鍛える。攻撃役には完成した詐欺文を書かせない</li>
-            <li>評価はWilson信頼区間で</li>
-          </ul>
-          <ul class="tags" aria-label="使った技術"><li>Next.js</li><li>Cloud Run</li><li>Vertex AI（Gemini）</li></ul>
-          <p class="links"><a href="/portfolio/kangal/">詳しく読む</a><a class="ext" href="https://kangal-649847191589.us-central1.run.app/">触ってみる<span class="sr-only">（外部サイト）</span></a><a class="ext" href="https://github.com/UGpict/KangaL">コード（GitHub）<span class="sr-only">（外部サイト）</span></a></p>
+          <a class="card-img shot" href="/portfolio/kangal/" tabindex="-1" aria-hidden="true"><img src="/portfolio/img/kangal.webp" width="1600" height="900" alt="" loading="lazy"><span class="badge">イメージ</span></a>
+          <div class="card-body">
+            <p class="meta"><span class="tag">AIエージェント</span>2026.07</p>
+            <h3>KangaL：ビジネスメール詐欺の検知</h3>
+            <div class="viz">
+              <ul class="chips" aria-label="詐欺メールを読む6つの心理レバー"><li>緊急性</li><li>権威</li><li>誘因</li><li>行動要求</li><li>個人化</li><li>孤立化</li></ul>
+              <p class="viz-cap">攻撃役のAI <span aria-hidden="true">⇄</span> 防御役のAI</p>
+            </div>
+            <ul class="tags" aria-label="使った技術"><li>Next.js</li><li>Cloud Run</li><li>Vertex AI（Gemini）</li></ul>
+            <p class="links"><a href="/portfolio/kangal/">詳しく読む</a><a class="ext" href="https://kangal-649847191589.us-central1.run.app/">触ってみる<span class="sr-only">（外部サイト）</span></a><a class="ext" href="https://github.com/UGpict/KangaL">GitHub<span class="sr-only">（外部サイト）</span></a></p>
+          </div>
         </article>
 
         <article class="card">
-          <p class="meta"><span class="tag">AIエージェント</span>2026.09</p>
-          <h3>ふたりログ：デートプランAIエージェント</h3>
-          <p class="result">初回プランの表示を66秒から18秒に</p>
-          <ul class="detail">
-            <li>3.5日のチーム開発で、バックエンドを丸ごと担当</li>
-            <li>プラン作成はAIを使わず決定論で組み、利用者を待たせない</li>
-            <li>材料集めと振り返りはエージェントが裏で担当</li>
-          </ul>
-          <ul class="tags" aria-label="使った技術"><li>Next.js</li><li>Firebase</li><li>Google Maps</li></ul>
-          <p class="links"><a href="/portfolio/futarilog/">詳しく読む</a><a class="ext" href="https://note.com/_k_i_n_o_c_o_/n/nac1534294ab2">振り返り記事（note）<span class="sr-only">（外部サイト）</span></a></p>
+          <a class="card-img shot" href="/portfolio/futarilog/" tabindex="-1" aria-hidden="true"><img src="/portfolio/img/futarilog.webp" width="1600" height="900" alt="" loading="lazy"><span class="badge">イメージ</span></a>
+          <div class="card-body">
+            <p class="meta"><span class="tag">AIエージェント</span>2026.09</p>
+            <h3>ふたりログ：デートプランAIエージェント</h3>
+            <div class="viz">
+              <div class="bars" role="img" aria-label="初回プランの表示が66秒から18秒に">
+                <span class="bar-label">初回プランの表示</span>
+                <span class="bar" style="--w:100%"><em>前 66秒</em></span>
+                <span class="bar on" style="--w:27%"><em>後 18秒</em></span>
+              </div>
+            </div>
+            <ul class="tags" aria-label="使った技術"><li>Next.js</li><li>Firebase</li><li>Google Maps</li></ul>
+            <p class="links"><a href="/portfolio/futarilog/">詳しく読む</a><a class="ext" href="https://note.com/_k_i_n_o_c_o_/n/nac1534294ab2">note<span class="sr-only">（外部サイト）</span></a></p>
+          </div>
         </article>
 
         <article class="card">
-          <p class="meta"><span class="tag">店舗の改善</span>2022.04 – 2025.01</p>
-          <h3>現場の困りごとを、数字にして通す</h3>
-          <p class="result">全店舗分で約7億円規模の人時削減</p>
-          <ul class="detail">
-            <li>パートの方のひと言から、毎週月曜に全店のPCが止まる原因をデータベースの問題と突き止め、改善を提案・実行</li>
-            <li>課題解決提案の件数で10位（社員・パート約2万人中）</li>
-            <li>重点販売アイテムの販売比で日本一</li>
-          </ul>
-          <ul class="tags" aria-label="分野"><li>業務改善</li><li>店舗運営</li><li>最大100名のマネジメント</li></ul>
-          <p class="links"><a href="/portfolio/retail/">詳しく読む</a></p>
+          <a class="card-img shot" href="/portfolio/retail/" tabindex="-1" aria-hidden="true"><img src="/portfolio/img/retail.webp" width="1600" height="900" alt="" loading="lazy"><span class="badge">イメージ</span></a>
+          <div class="card-body">
+            <p class="meta"><span class="tag">店舗の改善</span>2022.04 – 2025.01</p>
+            <h3>ニトリでの店舗改善</h3>
+            <div class="viz nums">
+              <p><b>約7億円</b><span>全店舗分の人時削減</span></p>
+              <p><b>10位</b><span>課題解決提案の件数（約2万人中）</span></p>
+            </div>
+            <ul class="tags" aria-label="分野"><li>業務改善</li><li>店舗運営</li><li>最大100名のマネジメント</li></ul>
+            <p class="links"><a href="/portfolio/retail/">詳しく読む</a></p>
+          </div>
         </article>
 
         <article class="card">
-          <p class="meta"><span class="tag">オウンドメディア</span>2025.10 – 運営中</p>
-          <h3>書いて、売れるまでを体で覚えた</h3>
-          <p class="result">紹介経由の売上 月約300万円、月約3万PV <small>（2026年2月時点）</small></p>
-          <ul class="detail">
-            <li>欲しい情報が載ったサイトがなかったので、ゲーム系のブログを自分で作った</li>
-            <li>型を作り切り、毎日2投稿ほど公開</li>
-            <li>約1,000円のゲームが月約3,000本</li>
-            <li>検索の感覚、成約率の考え方、コピーの土台はここで</li>
-          </ul>
-          <ul class="tags" aria-label="分野"><li>SEO</li><li>コピーライティング</li></ul>
-          <p class="links"><a href="/portfolio/media/">詳しく読む</a></p>
+          <a class="card-img shot" href="/portfolio/media/" tabindex="-1" aria-hidden="true"><img src="/portfolio/img/media.webp" width="1600" height="900" alt="" loading="lazy"><span class="badge">イメージ</span></a>
+          <div class="card-body">
+            <p class="meta"><span class="tag">オウンドメディア</span>2025.10 – 運営中</p>
+            <h3>ゲーム系のブログ</h3>
+            <div class="viz nums">
+              <p><b>月約300万円</b><span>紹介経由の売上</span></p>
+              <p><b>月約3万PV</b><span>2026年2月時点</span></p>
+            </div>
+            <ul class="tags" aria-label="分野"><li>SEO</li><li>コピーライティング</li></ul>
+            <p class="links"><a href="/portfolio/media/">詳しく読む</a></p>
+          </div>
         </article>
       </div>
     </div>
@@ -139,39 +169,39 @@
   <section id="personal" aria-labelledby="personal-h">
     <div class="wrap">
       <h2 id="personal-h">個人制作</h2>
-      <p class="lead">仕事の外で、作ってみたいものを作っています。</p>
-      <div class="cards">
-        <article class="card">
-          <p class="meta"><span class="tag">ブラウザ作品</span></p>
-          <h3>夜光</h3>
-          <p class="result">ライフゲームの夜の海</p>
-          <p class="links"><a href="/portfolio/yakou/">触ってみる</a></p>
-        </article>
-      </div>
+      <a class="feature" href="/portfolio/yakou/">
+        <img src="/portfolio/img/yakou.webp" width="1600" height="900" alt="夜光の画面。暗い海に、青く光る生き物の群れが漂っている" loading="lazy">
+        <span class="feature-text">
+          <span class="meta"><span class="tag">ブラウザ作品</span></span>
+          <b>夜光</b>
+          <span>ライフゲームの夜の海</span>
+          <span class="feature-go">触ってみる →</span>
+        </span>
+      </a>
     </div>
   </section>
 
   <section id="career" aria-labelledby="career-h">
     <div class="wrap">
       <h2 id="career-h">経歴</h2>
-      <ul class="timeline">
+      <ol class="road">
         <li>
-          <span class="when">2025 –</span>
-          <p>精密研磨の会社に研磨職人として入社<small>現在は研磨1割、PMと開発9割。Webサイト、業務自動化、AIを担当</small></p>
+          <span class="when">大学</span>
+          <b>情報工学科</b>
+          <small>AndroidアプリやLINE Botを自作。Azureのアイデアソンで最優秀賞</small>
         </li>
         <li>
           <span class="when">2022.04 – 2025.01</span>
-          <p>ニトリ<small>販売スタッフからフロアマネージャーへ</small></p>
+          <b>ニトリ</b>
+          <small>販売スタッフからフロアマネージャーへ</small>
         </li>
-        <li>
-          <span class="when">大学</span>
-          <p>情報工学科<small>C、C#、C++、Java、JavaScriptを学び、AndroidアプリやLINE Botを自作。Microsoft Azureを使うアイデアソンで最優秀賞</small></p>
+        <li class="now">
+          <span class="when">2025 –</span>
+          <b>精密研磨の会社</b>
+          <small>研磨職人として入社。いまはWebサイト、業務自動化、AIを担当</small>
         </li>
-        <li>
-          <span class="when">資格</span>
-          <p>中小企業診断士 一次試験「経営情報システム」科目合格</p>
-        </li>
-      </ul>
+      </ol>
+      <p class="cert"><span class="tag">資格</span>中小企業診断士 一次試験「経営情報システム」科目合格</p>
     </div>
   </section>
 </main>
