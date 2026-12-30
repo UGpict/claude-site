@@ -52,10 +52,20 @@
   .hint { position: fixed; left: 0; right: 0; bottom: calc(112px + var(--safe-b)); margin: 0; text-align: center;
     font-size: 17px; letter-spacing: .16em; opacity: 0; transition: opacity 1.6s ease; pointer-events: none; text-shadow: 0 0 12px #03131B; }
   .hint.show { opacity: .86; }
+  /* owner 12/30: say what this is on arrival. Small, no start screen; the sea is live and touchable behind it */
+  .intro { position: fixed; left: 0; right: 0; top: 34vh; margin: 0; text-align: center; pointer-events: none; opacity: 0;
+    transition: opacity 1.8s ease; text-shadow: 0 0 16px #03131B; }
+  .intro.show { opacity: 1; transition-duration: 1.4s; }
+  .intro h1 { margin: 0; font-size: 34px; font-weight: 400; line-height: 1.2; letter-spacing: .5em; text-indent: .5em; color: var(--text); }
+  .intro p { margin: 14px 0 0; font-size: 15px; letter-spacing: .14em; color: var(--text); opacity: .92; }
+  /* a soft shade of deep water behind the words, so they read over a bright swarm (4.5:1) */
+  .intro::before { content: ""; position: absolute; left: 50%; top: 50%; width: min(640px, 110vw); height: 220px; transform: translate(-50%, -50%);
+    background: radial-gradient(closest-side, rgba(3,19,27,.86), rgba(3,19,27,.6) 55%, rgba(3,19,27,0)); z-index: -1; }
+  body.capture .intro { display: none; }
   body.capture .hint, body.capture .debug, body.capture #ui { display: none; }
-  #ui { transition: opacity 1.2s ease; }
-  body.idle #ui { opacity: 0; }
-  body.idle #ui:focus-within { opacity: 1; }
+  #ui > * { transition: opacity 1.2s ease; }
+  body.idle #ui > :not(.dex) { opacity: 0; }
+  body.idle #ui > :focus-within { opacity: 1; }
 
   /* top bar: back on the left, sound and settings on the right, inside the safe area */
   .back { position: fixed; left: calc(4px + var(--safe-l)); top: calc(4px + var(--safe-t)); min-height: 44px; display: inline-flex; align-items: center;
@@ -101,13 +111,16 @@
   .dex ol { display: grid; grid-template-columns: repeat(12, 44px); margin: 0; padding: 0; list-style: none; }
   .dex button { width: 44px; height: 44px; padding: 11px; border: 0; border-radius: 12px; background: none; cursor: default; display: block; }
   .dex button svg { width: 100%; height: 100%; display: block; overflow: visible; }
-  .dex button circle { fill: var(--tint); opacity: .16; }
-  .dex button.known { cursor: pointer; }
+  .dex button { cursor: pointer; }
+  .dex button circle { fill: var(--tint); opacity: .28; }
   .dex button.known circle { fill: var(--tint-hi); opacity: .9; filter: drop-shadow(0 0 .35px var(--tint)) drop-shadow(0 0 1px var(--tint)); }
   .dex button.known:active, .dex button[aria-expanded="true"] { background: var(--fill); }
   .dex .card { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: min(320px, calc(100vw - 24px));
     box-sizing: border-box; padding: 14px 48px 16px 16px; z-index: 2; }
   .dex .card p { margin: 0; }
+  .dex .card .pic { float: left; width: 44px; height: 44px; margin: 2px 14px 4px 0; overflow: visible; }
+  .dex .card .pic circle { fill: var(--tint); opacity: .45; }
+  .dex .card .pic.known circle { fill: var(--tint-hi); opacity: .9; }
   .dex .card .name { font: 600 17px/1.35 var(--ui-font); letter-spacing: .02em; }
   .dex .card .name span, .label span { margin-left: .5em; font-size: 13px; font-weight: 400; color: var(--text-2); letter-spacing: .01em; }
   .dex .card .meta { margin-top: 2px; color: var(--text-2); font: 13px/1.4 var(--ui-font); }
@@ -162,7 +175,7 @@
     .dex button circle { opacity: .35; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .switch, .switch::after, .icon-button, .hint, #ui { transition: none; }
+    .switch, .switch::after, .icon-button, .hint, .intro, #ui > * { transition: none; }
   }
 
   #layer { position: fixed; inset: 0; pointer-events: none; }
@@ -177,7 +190,8 @@
 <body>
 <canvas id="sea" aria-label="夜の海。光の群れが動いている。"></canvas>
 <div id="layer" aria-hidden="true"></div>
-<p class="hint" id="hint" aria-live="polite">水面に、ふれてみてください。</p>
+<div class="intro" id="intro"><h1>夜光</h1><p>夜の海にすむ、12の光の生き物をさがす。</p></div>
+<p class="hint" id="hint" aria-live="polite">水面にふれると、光が生まれます。</p>
 <div id="ui">
   <a class="back" href="/portfolio/" aria-label="ポートフォリオ（伊藤大智）に戻る"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>伊藤大智</a>
 </div>

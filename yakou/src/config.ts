@@ -71,8 +71,14 @@ export const TOUCH = {
   tapMs: 400,
   /** UI fades into viewing mode after this long without input (2, fixed) */
   idleSeconds: 8,
-  /** the hint appears after this many seconds (v2 9: 3–5 s; was 3) */
-  hintDelaySeconds: 4,
+  /**
+   * The title and one line ("夜の海にすむ、12の光の生き物をさがす。") stay this long on arrival, or until the first touch.
+   * Owner 12/30: with no title and every collection cue turned down, it was unclear what the page was for. This overrides
+   * v2 9's "no title": it is small, there is no start screen or button, and the sea is live behind it
+   */
+  introSeconds: 6,
+  /** the hint appears after this many seconds (v2 9: 3–5 s; was 3). 4 → 7: after the intro has gone */
+  hintDelaySeconds: 7,
   /**
    * The second hint, once ever (v2 9): after the first tap, when a creature that keeps its shape is on screen and nothing
    * has been collected yet. Shown for shapeHintSeconds, gone at the next touch. Remembered under its own localStorage key.
@@ -150,19 +156,26 @@ export const DEX = {
   pulseSeconds: 12,
   /**
    * How much an undiscovered creature's swarm brightens at the top of its pulse. 0.25 → 0.1 (v2 10: weaken the highlight a lot;
-   * no rings or markers). The pulse itself stays at pulseSeconds
+   * no rings or markers) → 0.3 (owner 12/30: finding is the point; at 0.1 the creatures could not be told from the rest).
+   * The pulse itself stays at pulseSeconds
    */
-  markPulse: 0.1,
+  markPulse: 0.3,
+  /**
+   * An undiscovered creature's own cells get an extra, even core (× markCore) that the swarm does not fade, and the haze over it
+   * thins by markHaze, so its shape can be read and matched to the dex (owner 12/30: a Glider read as a soft blob like any other)
+   */
+  markCore: 1.6,
+  markHaze: 0.45,
   /** name label lifetime, seconds (4.5). 2.5 → 4.5 with a 1 s fade in and a 1.5 s fade out (v2 10: quiet fades) */
   nameSeconds: 4.5,
   nameFadeIn: 1,
   nameFadeOut: 1.5,
   /** collected light flies to the dex over this long, ms. 1300 → 1800: slower, calmer */
   flyMs: 1800,
-  /** at most this many motes fly to the dex; was one per cell (a Pulsar sent 48). v2 10: fewer particles */
-  flyMotes: 5,
+  /** at most this many motes fly to the dex; was one per cell (a Pulsar sent 48). v2 10: fewer particles. 5 → 12 (owner 12/30: a find should be felt) */
+  flyMotes: 12,
   /** the dex slots sit at this opacity until needed: hover, focus, an open card, or a few seconds after a find (v2 10). The count line stays readable (Phase 4: 4.5:1) */
-  dexRestOpacity: 0.5,
+  dexRestOpacity: 0.8,
   dexLitSeconds: 4,
   /** guarantee (4.2): when the tide starts carrying each rare creature, and how often it repeats */
   guarantee: {

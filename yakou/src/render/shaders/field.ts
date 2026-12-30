@@ -1,4 +1,4 @@
-import { FX } from '../../config';
+import { DEX, FX } from '../../config';
 import { FLOW_GLSL } from '../flow';
 
 export const MAX_RIPPLES = FX.maxRipples;
@@ -95,6 +95,10 @@ uniform vec4 uTapR;      // radius start, radius end (css px), spread start, spr
 uniform float uTapLight;
 uniform float uWakeHead;
 uniform float uMarkK;    // how much an undiscovered creature brightens at the top of its pulse
+// x: core boost for an undiscovered creature's cells, y: how much its haze thins (owner 12/30: findable).
+// A constant from config, not a uniform: one more uniform pushed this shader onto a slower path on D3D11 (frames of 67–117 ms
+// in the first seconds and a quality step on this PC, 12/30)
+const vec2 uMarkShape = vec2(${DEX.markCore.toFixed(4)}, ${DEX.markHaze.toFixed(4)});
 uniform vec4 uRippleK;   // speed, width, distort, light
 uniform float uRippleSeconds;
 uniform vec4 uWake[MAX_WAKE];
@@ -225,7 +229,8 @@ void main() {
   // bright in the dense middle, falling off softly, so it reads as light in water.
   float d1n = d1 / uSwarm.z;
   float swarm = smoothstep(uSwarm.y, uSwarm.z, d1) * 0.3 + 0.7 * (1.0 - exp(-d1n * d1n * 0.7));
-  swarm *= 1.0 + uMarkK * mark * uPulse;
+  // an undiscovered creature: its haze thins so the cores below read as its shape, and it brightens on the pulse
+  swarm *= (1.0 - uMarkShape.y * mark) * (1.0 + uMarkK * mark * uPulse);
   vec3 waterCol = mix(uMature, tint(f2.g / max(d2, 1e-4) * 4.0, 0.0), 0.5);
 
   // Layer 1: each cell's faint core, nudged off the lattice
@@ -247,10 +252,13 @@ void main() {
       float v = hash(c + 9.2);
       float k = 1.0 - uCore.w * v;
       float rr = r2 * (1.0 + uCore.w * (hash(c + 3.7) - 0.5));
-      core += tint(g.g * 4.0, g.b * 2.0 - 1.0) * g.r * k * exp(-dot(d, d) / rr);
+      // an undiscovered creature's cells: even and brighter, so its cores draw its shape (owner 12/30).
+      // Folded into the one exp: a second exp per cell cost a quality step on this PC (12/30)
+      float km = mix(k, 1.0 + uMarkShape.x * (0.75 + 0.25 * uPulse), g.a);
+      core += tint(g.g * 4.0, g.b * 2.0 - 1.0) * g.r * km * exp(-dot(d, d) / rr);
     }
-    // inside a dense swarm the body's soft light carries it; beads stay near the edges
-    core *= 1.0 - uCoreFade * smoothstep(0.55, 1.1, d1n);
+    // inside a dense swarm the body's soft light carries it; beads stay near the edges (not on an undiscovered creature)
+    core *= 1.0 - uCoreFade * smoothstep(0.55, 1.1, d1n) * (1.0 - mark);
   }
 
   // Layer 3 is normalised like Layer 2, so the halo reaches the water around a swarm

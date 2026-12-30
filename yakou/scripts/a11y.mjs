@@ -23,7 +23,10 @@ async function contrast(page, vp, sel, name, min) {
   const info = await page.evaluate((s) => {
     const el = document.querySelector(s);
     if (!el || !el.getClientRects().length) return null;
-    const r = el.getBoundingClientRect();
+    // the box of the text itself: a full-width block would count bright water far from the words
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const r = range.getBoundingClientRect();
     let a = 1;
     for (let e = el; e; e = e.parentElement) a *= Number(getComputedStyle(e).opacity);
     const m = getComputedStyle(el).color.match(/[\d.]+/g).map(Number);
@@ -49,7 +52,11 @@ for (const [vp, size, touch] of [['desktop', { width: 1440, height: 900 }, false
   const ctx = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch });
   const page = await ctx.newPage();
   await page.goto(`${base}?seed=1`);
-  await page.waitForTimeout(6000); // the first hint comes after 4 s
+  await page.waitForTimeout(3200); // after the intro's 1.4 s fade-in (computed opacity does not show a running transition)
+  await contrast(page, vp, '#intro h1', 'intro title', 3); // 34 px: large text, 3:1 (WCAG 1.4.3)
+  await contrast(page, vp, '#intro p', 'intro line', 4.5);
+  await contrast(page, vp, '.back', 'back link', 3); // before the UI fades for idleness
+  await page.waitForTimeout(5800); // the first hint comes after TOUCH.hintDelaySeconds (7 s)
 
   const lang = await page.evaluate(() => document.documentElement.lang);
   add(vp, 'lang', lang === 'ja', lang || 'none', 'ja');
@@ -67,7 +74,6 @@ for (const [vp, size, touch] of [['desktop', { width: 1440, height: 900 }, false
   add(vp, 'touch targets', small.length === 0, small.length ? small.map((s) => `${s.n} ${s.w}×${s.h}`).join(', ') : 'all ≥ 44', '≥ 44×44');
 
   await contrast(page, vp, '#hint', 'hint', 4.5);
-  await contrast(page, vp, '.back', 'back link', 3);
 
   // keyboard: each Tab stop shows a focus ring
   const stops = [];

@@ -234,7 +234,7 @@ const SHAPE_HINT_KEY = 'yakou:hint-shape';
 const hint = new Hint(document.getElementById('hint')!, {
   get: () => { try { return store?.getItem(SHAPE_HINT_KEY) === '1'; } catch { return false; } },
   set: () => { try { store?.setItem(SHAPE_HINT_KEY, '1'); } catch { /* private mode: it may show again next visit */ } },
-});
+}, document.getElementById('intro') ?? undefined);
 /** renderer time of the first tap that planted, for the one-time shape hint (v2 9) */
 let firstPlantAt = -1;
 /** taps that planted, for the debug checks: a drag must never plant (v2 8.2) */

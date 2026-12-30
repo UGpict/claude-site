@@ -154,7 +154,11 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
       if (ts.every((t) => x < t.x0 - 120 || x > t.x1 + 120 || y < t.y0 - 120 || y > t.y1 + 120)) return [x, y];
     return [720, 450];
   };
-  await page.waitForTimeout(4600);
+  // owner 12/30: the title and one line on arrival, gone after introSeconds; the first hint follows
+  await page.waitForTimeout(1500);
+  const intro = await page.evaluate(() => { const e = document.getElementById('intro'); return { shown: !!e?.classList.contains('show'), text: e?.textContent ?? '' }; });
+  await page.waitForTimeout(6300);
+  const introGone = await page.evaluate(() => !document.getElementById('intro')?.classList.contains('show'));
   const first = await hintState();
   const [x, y] = await emptySpot();
   await page.mouse.click(x, y);
@@ -164,7 +168,7 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   for (let i = 0; i < 30 && !shape; i++) {
     await page.waitForTimeout(500);
     const h = await hintState();
-    if (h.shown && h.text.startsWith('形を保つ')) shape = h;
+    if (h.shown && h.text.startsWith('形を保ったまま')) shape = h;
   }
   const planted = await page.evaluate(() => window.__yakou.planted());
   await page.reload();
@@ -176,9 +180,10 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   for (let i = 0; i < 16 && !again; i++) {
     await page.waitForTimeout(500);
     const h = await hintState();
-    if (h.shown && h.text.startsWith('形を保つ')) again = true;
+    if (h.shown && h.text.startsWith('形を保ったまま')) again = true;
   }
-  const ok = first.shown && first.text === '水面に、ふれてみてください。' && !afterTap.shown && planted >= 1 && !!shape && !again;
+  const ok = first.shown && first.text === '水面にふれると、光が生まれます。' && !afterTap.shown && planted >= 1 && !!shape && !again;
+  add('intro', '9 (12/30)', intro.shown && intro.text.includes('12の光の生き物') && introGone, `at 1.5 s ${intro.shown ? 'shown' : 'hidden'}, at 7.8 s ${introGone ? 'gone' : 'still up'}`, 'says what this is, then leaves');
   add('first-hints', '9 (v2)', ok, `first ${first.shown ? 'shown' : 'hidden'}, after tap ${afterTap.shown ? 'shown' : 'gone'}, shape ${shape ? 'once' : 'never'}, after reload ${again ? 'again' : 'not again'}`, 'first line, gone at tap, shape line once');
   await page.close();
 }

@@ -5,19 +5,10 @@ import { icon } from './icons';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-function shapeSvg(sp: Species, known: boolean): SVGSVGElement {
+/** The creature's shape as dots. Undiscovered ones show the same shape, faint (owner 12/30: so you know what to look for). */
+function shapeSvg(sp: Species): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('aria-hidden', 'true');
-  if (!known) {
-    // a covered shape: three faint points
-    svg.setAttribute('viewBox', '0 0 3 3');
-    for (const [x, y] of [[0.8, 1.5], [1.5, 1.5], [2.2, 1.5]] as const) {
-      const c = document.createElementNS(SVG, 'circle');
-      c.setAttribute('cx', String(x)); c.setAttribute('cy', String(y)); c.setAttribute('r', '0.16');
-      svg.append(c);
-    }
-    return svg;
-  }
   const { w, h } = bounds(sp.cells);
   const side = Math.max(w, h, 3);
   svg.setAttribute('viewBox', `${-(side - w) / 2} ${-(side - h) / 2} ${side} ${side}`);
@@ -30,7 +21,8 @@ function shapeSvg(sp: Species, known: boolean): SVGSVGElement {
 }
 
 /**
- * The dex (4.5): 12 small dot pictures along the bottom; a found one opens its card.
+ * The dex (4.5): 12 small dot pictures along the bottom. Each opens a card: a found one says what it is,
+ * an undiscovered one shows its shape faintly and says what to look for (owner 12/30).
  * HIG pass (2026-12-29): a count of what was found, the card as a popover with a close button,
  * focus moves into the card and back to its slot, 44 pt targets throughout.
  */
@@ -86,14 +78,13 @@ export class DexBar {
   }
 
   refresh(): void {
-    this.count.textContent = `図鑑 ${this.known.size} / ${SPECIES.length}`;
+    this.count.textContent = `見つけた光 ${this.known.size} / ${SPECIES.length}`;
     for (const sp of SPECIES) {
       const b = this.items.get(sp.id)!;
       const k = this.known.has(sp.id);
-      b.replaceChildren(shapeSvg(sp, k));
+      b.replaceChildren(shapeSvg(sp));
       b.classList.toggle('known', k);
-      b.setAttribute('aria-label', k ? `${sp.ja}（${sp.name}）` : `${sp.id}番 未発見`);
-      b.setAttribute('aria-disabled', String(!k));
+      b.setAttribute('aria-label', k ? `${sp.ja}（${sp.name}）` : `${sp.id}番 まだ見つけていない`);
     }
   }
 
@@ -104,20 +95,32 @@ export class DexBar {
   }
 
   private toggle(id: number): void {
-    if (!this.known.has(id)) return;
     if (this.open === id) { this.close(); return; }
     const sp = SPECIES.find((s) => s.id === id)!;
+    const k = this.known.has(id);
     this.card.replaceChildren();
-    const h = document.createElement('p'); h.className = 'name'; h.textContent = sp.ja;
-    const en = document.createElement('span'); en.textContent = sp.name; h.append(en);
-    const meta = document.createElement('p'); meta.className = 'meta'; meta.textContent = sp.period === 1 ? '周期 1（動かない）' : `周期 ${sp.period}`;
-    const note = document.createElement('p'); note.className = 'note'; note.textContent = sp.note;
+    const h = document.createElement('p'); h.className = 'name';
+    const meta = document.createElement('p'); meta.className = 'meta';
+    const note = document.createElement('p'); note.className = 'note';
+    const moves = sp.period === 1 ? '動かない' : sp.id === 3 || sp.id === 11 ? '泳いでいく' : '同じ場所でまたたく';
+    if (k) {
+      h.textContent = sp.ja;
+      const en = document.createElement('span'); en.textContent = sp.name; h.append(en);
+      meta.textContent = sp.period === 1 ? '周期 1（動かない）' : `周期 ${sp.period}`;
+      note.textContent = sp.note;
+    } else {
+      // an undiscovered one tells you what to look for, not what it is (owner 12/30)
+      h.textContent = 'まだ見つけていない光';
+      meta.textContent = `${sp.cells.length}つの点、${moves}`;
+      note.textContent = 'この形の光が、海のどこかにいます。見つけたら、ふれてください。';
+    }
+    const pic = shapeSvg(sp); pic.classList.add('pic'); pic.classList.toggle('known', k);
     const x = document.createElement('button');
     x.type = 'button'; x.className = 'close'; x.setAttribute('aria-label', '閉じる'); x.title = '閉じる';
     x.append(icon('close'));
     x.addEventListener('click', () => this.close(true));
-    this.card.append(x, h, meta, note);
-    this.card.setAttribute('aria-label', sp.ja);
+    this.card.append(x, pic, h, meta, note);
+    this.card.setAttribute('aria-label', k ? sp.ja : 'まだ見つけていない光');
     this.card.hidden = false;
     for (const [i, b] of this.items) b.setAttribute('aria-expanded', String(i === id));
     this.open = id;
