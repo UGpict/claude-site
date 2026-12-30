@@ -279,6 +279,10 @@ await server.close();
   add('built-page', '7.1', bad.length === 0 && fontOk, bad.length ? bad.slice(0, 2).join(' / ') : `ok, font ${fontOk ? 'loaded' : 'missing'}`, 'loads under /portfolio/yakou/ with no 404');
   await b2.close();
   await new Promise((r) => pv.httpServer.close(r));
+  // Phase 4: accessibility on the same build (names, focus, 44 pt targets, contrast, settings dialog)
+  const ax = run('node', ['scripts/a11y.mjs', `--dist=${dist}`]);
+  const axFails = (ax.stdout.match(/'FAIL'[^\n]*/g) ?? []).length;
+  add('accessibility', '12 (v2)', ax.status === 0, ax.status === 0 ? 'all pass (desktop, phone)' : `${axFails} failing, see scripts/a11y.mjs`, 'names, focus, 44pt, 4.5:1');
   const portfolio = readFileSync(resolve('../public/portfolio/index.html'), 'utf8');
   const page2 = readFileSync(resolve('index.html'), 'utf8');
   add('portfolio-link', '8.4', portfolio.includes('href="/portfolio/yakou/"') && page2.includes('href="/portfolio/"'), 'portfolio → yakou → portfolio', 'both links');

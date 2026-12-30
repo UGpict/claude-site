@@ -48,7 +48,12 @@ export class Tide {
     const landed: TideCargo[] = [];
     this.elapsed += dt;
     const interval = tideInterval(life.w * life.h);
-    if (this.elapsed >= interval) {
+    // low water: a thin board gets the next tide early (but never more often than lowGapSeconds)
+    const low = this.elapsed >= TIDE.lowGapSeconds && this.runs.length === 0 && life.population() < TIDE.lowCells;
+    if (low) {
+      this.elapsed = 0;
+      this.launch(this.queue.shift() ?? this.randomCargo(life));
+    } else if (this.elapsed >= interval) {
       this.elapsed -= interval;
       this.launch(this.queue.shift() ?? this.randomCargo(life));
     }

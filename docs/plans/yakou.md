@@ -277,6 +277,80 @@ coreDenseFade 0.6 → 0.35。大きな群れの内側にも粒が見えるよう
 
 `verify --full` が `measure/` 全体を走らせ、species・longrun の結果が同じ MEASURE_OUT に上書きして alive が NaN になった。verify は `measure/measure.test.ts` だけを走らせ、他は SPECIES_OUT・LONGRUN_OUT に分けた。species の結果は `docs/design/yakou/phase3/species.json`。
 
+**2026-12-29 オーナーが Phase 3 を承認（「OK　進んで」）。Phase 4 へ。**
+
+## リデザイン Phase 4 最終検証（2026-12-29）
+
+### v2 12 の調整値と config.ts の名前
+
+すべて `yakou/src/config.ts` にあり、各値に意味と変更理由のコメントがある。見た目の値は `STYLES.<名前>`（既定は plankton2）。
+
+| v2 の名前 | config.ts |
+| --- | --- |
+| simulationSpeed | `SIM.gensPerSecond` |
+| initialSeedCount | `SEEDS.initialCount` |
+| cellSize | `SIM.cellSize` |
+| coreIntensity / glowIntensity / bloomRadius / densityRadius | `STYLES.*.coreIntensity` / `glowIntensity` / `bloomRadius` / `densityRadius` |
+| birthTime / decayTime | `STYLES.*.birthTime` / `decayTime` |
+| particleCount / particleSpeed | `STYLES.*.particleCount` / `particleSpeed` |
+| currentStrength / currentSpeed | `STYLES.*.currentStrength` / `currentSpeed` |
+| rippleDuration / rippleStrength | `FX.rippleSeconds` / `FX.rippleDistort`（歪み）と `FX.rippleLight`（明るさ） |
+| pulseDuration | `DEX.pulseSeconds` |
+| exposure | `STYLES.*.exposure` |
+
+### 保存データの互換（v2 12）
+
+`node scripts/compat.mjs --old=<dir>`（改修前 8398b92 のビルドを git から取り出して使う。手順はスクリプト冒頭）。改修前のページで自動タッパーが3種（3・4・6）を集めて保存 → その保存文字列のまま今のビルドを開く → 図鑑は同じ3種・「図鑑 3 / 12」、盤面は 151×95 → 96×60 に詰め替えて引き継ぎ（`Life.resizedFrom`）、保存し直しても形式は version 1 のまま。ページエラーなし。
+
+### 長時間動作のメモリ（v2 12）
+
+`node scripts/memory.mjs`：止めた時計で表示時間を進め、7秒ごとにタップ（採集・名前・粒・波紋）、45秒ごとにドラッグ。各サンプルの前に GC。
+
+| | 時間 | JS ヒープ | DOM ノード | リスナー |
+| --- | --- | --- | --- | --- |
+| PC 1440×900 | 30分 | 5分 2.17MB → 30分 2.26MB（+0.09） | 248 のまま | 34 のまま |
+| スマホ 390×844 | 15分 | 9分（12種そろう）2.21MB → 15分 2.25MB（+0.04） | 248 のまま | 34 のまま |
+
+最初の増加（1.24 → 2.2MB、ノード 167 → 248）は12種がそろって図鑑と「沖へ」ボタンができた分。スマホの最初の試走は、自動タップが左上の「戻る」に当たってページを離れたので、水面だけを叩くように直して取り直した。
+
+### アクセシビリティ（v2 12・HIG）
+
+`node scripts/a11y.mjs`（verify にも accessibility として追加）。PC・スマホとも：lang=ja、すべての操作に名前、Tab の各停止にフォーカスリング、タップ領域はすべて44×44以上、設定は role=dialog で Esc で閉じる。文字のコントラストは実際の海の背景（文字を消した画面の最も明るい画素）に対して：案内 8.7:1、戻る 5.5:1、設定 8.3:1。
+
+**見つけて直したもの**：Phase 3 で図鑑全体を50%にしたため、件数「図鑑 n / 12」が 2.5:1 と読みにくかった（小さい文字は4.5:1が目安）。暗くするのを生き物の枠だけにして、件数は 6.4:1 に（コントラストを上げる設定では 11.5:1）。
+
+### スマホ盤面の「止まらない」（never-stops-32x70）
+
+Phase 3 の full で最小29細胞（基準50超）。潮の間隔は変えず（12/28 の方針）、**盤面が薄いときだけ**早めに潮を送る「干潮」を足した（`TIDE.lowCells` 60細胞未満なら前の潮から `lowGapSeconds` 6秒で次）。40回×30分：
+
+| 設定 | スマホ alive | スマホ最小 | PC alive | PC 最小 |
+| --- | --- | --- | --- | --- |
+| なし | 6.8% | 29 | 6.2% | 127 |
+| 70細胞・20秒 | 7.0% | 43 | 6.1% | 127 |
+| **60細胞・6秒（採用）** | **7.1%** | **53** | 6.2% | 127 |
+| 90細胞・10秒 | 7.5% | 57 | 6.1% | 127 |
+
+床を上げるとスマホの平均も上がる。50を超える中で一番低い床を選んだ。スマホ alive 7.1% は基準4〜7%を少し超えるが、12/28 に受け入れた7.2%より下。12種の出現は再計測でも4条件すべて12/12、10分以内。
+
+### 最終の見た目（v2 13）
+
+`node scripts/look.mjs --label=p4 --dist=../public/portfolio/yakou --jobs=1`：1440×900・390×844 × 0/10/60/180/600秒 × seed 1/42/123 の30枚、出荷するビルドで。改修前（before2、止めた時計）との比較は `docs/design/yakou/phase4/before-after-*.webp`。10秒以降の平均：
+
+| | 平均輝度 | p95 | p99 | 高輝度の面積 | 静かな面積 | 発光群 | 局所の変化 | 平均の変化 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| PC 改修前 → 最終 | 0.218 → 0.112 | 0.764 → 0.212 | 0.885 → 0.298 | 13.9% → 0% | 59% → 82% | 36 → 14 | 0.123 → 0.002 | 0.031 → 0.0003 |
+| スマホ 改修前 → 最終 | 0.251 → 0.126 | 0.837 → 0.250 | 0.938 → 0.300 | 17.5% → 0% | 55% → 73% | 23 → 30 | 0.130 → 0.003 | 0.037 → 0.0004 |
+
+数値は判断の補助で、安全性や癒やしの保証ではない（v2 13）。スマホは発光群の数が増えた（23 → 30）。画像で見ると増えたのは小さく淡い群れで、星空には見えないと判断した。600秒の画面でも暗い余白が残る。
+
+### Phase 4 の verify --full（最終）
+
+**34 pass、1 fail、5 は人が確かめる。** 失敗は alive-32x70 の 7.1%（基準4〜7%）で、12/28 にオーナーが受け入れた範囲（7.2%）の中。never-stops-32x70 は最小53細胞で通るようになった。新しく accessibility を追加。自動タッパーで12種 207秒、JS 24.6KB gz、初期描画 PC 854ms。保存互換（compat.mjs）も最新ビルドで ok。
+
+残りは人の確認だけ（下の「実機での確かめ方」）。main へのマージはしない。
+
+**2026-12-29 オーナー「一旦フェーズの承認は全て通すから、作り切ってみて」。Phase 4 の承認待ちで止まらず最後まで進める。** 実機・初見の人の確認（manual.json の人の項目）はこの言葉では true にしない。
+
 ## 人が確かめること（ループはここで止まる）
 
 - [ ] スマホ実機で動き、触れる（8.2）
@@ -286,3 +360,13 @@ coreDenseFade 0.6 → 0.35。大きな群れの内側にも粒が見えるよう
 - [ ] Intel UHD 級の内蔵GPUで60fps（7.3）
 
 確かめたら `yakou/verify/manual.json` に `"real-phone": true` のように書く。
+
+### 実機での確かめ方（v2 13 の目視項目を含む）
+
+プレビュー https://feat-yakou.claude-site-1gz.pages.dev/portfolio/yakou/ を開く。数値の確認は末尾に `?debug=1`（右上に fps）。
+
+1. **スマホ実機（real-phone・ios-android）**：iPhone の Safari と Android の Chrome で開く。4秒ほどで下に「水面に、ふれてみてください。」が出る → タップした場所に光が生まれる → 指でなぞると光が指のあとを追う → 右上の歯車で設定が開き、Esc／外側のタップで閉じる。`?debug=1` で fps が30以上
+2. **Intel UHD 級（intel-uhd-60fps）**：内蔵GPUのノートPCで `?debug=1`、1分眺めて fps が60前後。下がるときは右上の quality が自動で1→2と下がるかも見る
+3. **初見の人（first-timer-1min・first-timer-finale）**：何も説明せずに渡して、1分以内に1種を集めるか、10分以内に「沖へ」まで届くかを横で見る（手伝わない）
+4. **目視（v2 13）**：眩しくないか／細かい粒が多すぎないか／動きが速すぎないか／水中に見えるか／星空に見えていないか／四角い格子が見えていないか／余白があるか／タップによる変化が分かるか／群れが自然につながっているか／5分以上眺められそうか
+5. **音**：右上のスピーカーを押す → 低い音がゆっくり入る。採集すると柔らかい音。別のタブに移ると止まり、戻ると鳴る

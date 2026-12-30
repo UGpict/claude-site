@@ -206,7 +206,7 @@
         "id": 4,
         "name": "Beehive",
         "seenRuns": 12,
-        "median": 46,
+        "median": 43,
         "worst": 76
       },
       {
@@ -220,7 +220,7 @@
         "id": 6,
         "name": "Boat",
         "seenRuns": 12,
-        "median": 129,
+        "median": 127,
         "worst": 250
       },
       {
@@ -297,7 +297,7 @@
         "name": "Beehive",
         "seenRuns": 12,
         "median": 92,
-        "worst": 202
+        "worst": 344
       },
       {
         "id": 5,
@@ -310,7 +310,7 @@
         "id": 6,
         "name": "Boat",
         "seenRuns": 12,
-        "median": 200,
+        "median": 176,
         "worst": 330
       },
       {

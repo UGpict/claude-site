@@ -116,3 +116,20 @@ describe('grid size (v2 6: 12–18 px cells, square, covering the screen)', () =
     expect(b.get(10, 25)).toBe(1);
   });
 });
+
+describe('tide low water (Phase 4)', () => {
+  it('sends the next tide early when the board is thin, and on the interval otherwise', async () => {
+    const { Tide, tideInterval } = await import('../src/sim/tide');
+    const { TIDE } = await import('../src/config');
+    const first = (life: Life): number => {
+      const tide = new Tide(createRng(1));
+      for (let t = 0; t < 200; t += 0.1) { tide.update(0.1, life); if (tide.runs.length) return t; }
+      return Infinity;
+    };
+    const empty = new Life(32, 70);
+    expect(first(empty)).toBeCloseTo(TIDE.lowGapSeconds, 0);
+    const full = new Life(32, 70);
+    for (let i = 0; i < full.cells.length; i += 5) full.cells[i] = 1; // well above lowCells
+    expect(first(full)).toBeCloseTo(tideInterval(32 * 70), 0);
+  });
+});

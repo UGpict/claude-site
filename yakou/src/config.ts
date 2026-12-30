@@ -48,6 +48,15 @@ export const TIDE = {
    * in the measurement (8.2 wants > 50).
    */
   maxSeconds: 90,
+  /**
+   * Low water (Phase 4): when fewer than lowCells cells are alive, an extra tide comes lowGapSeconds after the last one
+   * instead of waiting the full interval. The 40×30 min run found a 32×70 phone board thinning to 29 cells (8.2 wants > 50)
+   * while its average stayed in 4–7%; the interval itself is left alone (owner, 12/28: not to change the tide for density).
+   * 40×30 min, phone board: none 6.8% / min 29 · 70 cells 20 s 7.0% / 43 · 60 cells 6 s 7.1% / 53 · 90 cells 10 s 7.5% / 57.
+   * A higher floor raises the phone average; 60 / 6 is the lowest floor that clears 50 (desktop 6.2% / 127, unchanged)
+   */
+  lowCells: 60,
+  lowGapSeconds: 6,
   /** how long the faint streak travels before the seed sprouts */
   streakSeconds: 1.4,
   /** streak length in cells */
@@ -152,7 +161,7 @@ export const DEX = {
   flyMs: 1800,
   /** at most this many motes fly to the dex; was one per cell (a Pulsar sent 48). v2 10: fewer particles */
   flyMotes: 5,
-  /** the dex sits at this opacity until it is needed: hover, focus, an open card, or a few seconds after a find (v2 10) */
+  /** the dex slots sit at this opacity until needed: hover, focus, an open card, or a few seconds after a find (v2 10). The count line stays readable (Phase 4: 4.5:1) */
   dexRestOpacity: 0.5,
   dexLitSeconds: 4,
   /** guarantee (4.2): when the tide starts carrying each rare creature, and how often it repeats */

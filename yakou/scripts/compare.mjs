@@ -10,7 +10,7 @@ const size = arg('size', 'desktop');
 const seed = arg('seed', '1');
 const times = arg('times', '0,10,60,180,600').split(',');
 const out = arg('out', `shots/look/compare-${size}-s${seed}.png`);
-const NAMES = { before: '改修前', before2: '改修前', deep: 'A 静かな深海', plankton: 'B 夜光虫の海', plankton2: 'B2 調整版', fluid: 'C 水中に溶ける光' };
+const NAMES = { before: '改修前', before2: '改修前', deep: 'A 静かな深海', plankton: 'B 夜光虫の海', plankton2: 'B2 調整版', fluid: 'C 水中に溶ける光', p4: '最終（Phase 4）' };
 
 const W = size === 'phone' ? 195 : 360;
 const H = size === 'phone' ? 422 : 225;
