@@ -177,24 +177,19 @@ export const DEX = {
   /** the dex slots sit at this opacity until needed: hover, focus, an open card, or a few seconds after a find (v2 10). The count line stays readable (Phase 4: 4.5:1) */
   dexRestOpacity: 0.8,
   dexLitSeconds: 4,
-  /** guarantee (4.2): when the tide starts carrying each rare creature, and how often it repeats */
+  /**
+   * One at a time (owner 12/31: "only one species turned up; I can't tell what to do"). The lowest uncollected id is the one
+   * being looked for: shown at the top, the only creature emphasised on the sea, and brought by the tide when it is not there.
+   * seekGapSeconds: how long it may be away before the tide brings it (the rare ones used to wait 150–420 s)
+   * seekMarginCells: it lands at least this far inside the screen, so its arrival is seen
+   * beckonAfterSeconds / beckonEverySeconds: while it is on screen and not touched, a soft light rises from it now and then
+   */
+  seekGapSeconds: 3,
+  seekMarginCells: 8,
+  beckonAfterSeconds: 8,
+  beckonEverySeconds: 6,
+  /** room cleared around a creature the tide brings (owner 12/31: the one being looked for, see seekGapSeconds) */
   guarantee: {
-    beaconAfterSeconds: 180,
-    lwssAfterSeconds: 240,
-    lwssAfterCollected: 10,
-    pulsarAfterSeconds: 360,
-    pulsarAfterCollected: 11,
-    repeatSeconds: 40,
-    /**
-     * Phase 3 (v2 10): at 1 gen/s Pond, Ship and Toad no longer turn up reliably by themselves (10 min, nothing collected:
-     * Toad on 4/12 runs, Ship 9/12, Pond 12/12 but as late as 582 s on 96×60; worse on 32×70 and with reduced motion).
-     * From `rareAfter` seconds the tide carries each one that is not collected and has not been on the board for
-     * `rareAbsentSeconds`, then every repeatSeconds while it stays away. Times are seconds the page was shown.
-     */
-    // 1–6 usually appear in the first minutes; the late 420 s entry is only a floor for reduced motion (0.5 gen/s),
-    // where Loaf (96×60) and Glider (32×70) still missed 10 min on 1–2 of 12 runs
-    rareAfter: { 7: 150, 9: 200, 8: 280, 1: 420, 2: 420, 3: 420, 4: 420, 5: 420, 6: 420 } as Record<number, number>,
-    rareAbsentSeconds: 120,
     clearBeacon: 6,
     /** room cleared around a carried Pond, Ship or Toad */
     clearRare: 5,

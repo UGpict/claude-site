@@ -74,6 +74,8 @@ for (const [vp, size, touch] of [['desktop', { width: 1440, height: 900 }, false
   add(vp, 'touch targets', small.length === 0, small.length ? small.map((s) => `${s.n} ${s.w}×${s.h}`).join(', ') : 'all ≥ 44', '≥ 44×44');
 
   await contrast(page, vp, '#hint', 'hint', 4.5);
+  await contrast(page, vp, '.seek .head', 'seek head', 4.5);
+  await contrast(page, vp, '.seek .meta', 'seek meta', 4.5);
 
   // keyboard: each Tab stop shows a focus ring
   const stops = [];

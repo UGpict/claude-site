@@ -4,7 +4,7 @@ import { createRng } from '../src/sim/rng';
 import { orient, plant, populate } from '../src/sim/seeds';
 import { SPECIES } from '../src/dex/patterns';
 import { detect } from '../src/dex/detector';
-import { Guarantee, deserialize, load, serialize } from '../src/dex/progress';
+import { Seeker, deserialize, load, serialize } from '../src/dex/progress';
 
 describe('detector (spec 9)', () => {
   for (const sp of SPECIES) {
@@ -89,58 +89,38 @@ describe('save data (spec 9: broken data must not stop the piece)', () => {
   });
 });
 
-describe('guarantee (spec 4.2)', () => {
-  it('carries Beacon at 3 minutes if unseen, then every 40 s until collected', () => {
-    const g = new Guarantee();
-    const collected = new Set<number>(), seen = new Set<number>();
-    const carried: [number, number][] = [];
-    for (let i = 0; i < 4000; i++) {
-      for (const id of g.update(0.1, collected, seen)) carried.push([Math.round(g.seconds), id]);
-      if (g.seconds > 310 && !collected.has(10)) collected.add(10);
+describe('one at a time (owner 12/31)', () => {
+  const run = (seconds: number, here: (t: number) => boolean, coming: (t: number) => boolean = () => false) => {
+    const sk = new Seeker();
+    const launches: number[] = [], beckons: number[] = [];
+    for (let i = 1; i <= seconds * 10; i++) {
+      const t = i / 10;
+      const r = sk.update(0.1, here(t), coming(t));
+      if (r.launch) launches.push(Math.round(t));
+      if (r.beckon) beckons.push(Math.round(t));
     }
-    const beacon = carried.filter(([, id]) => id === 10).map(([t]) => t);
-    expect(beacon).toEqual([180, 220, 260, 300]);
+    return { launches, beckons };
+  };
+
+  it('brings the one being looked for after 3 s away, and again while it stays away', () => {
+    expect(run(10, () => false).launches).toEqual([3, 6, 9]);
   });
 
-  it('skips Beacon when it already appeared by itself', () => {
-    const g = new Guarantee();
-    const ids: number[] = [];
-    for (let i = 0; i < 2000; i++) ids.push(...g.update(0.1, new Set(), new Set([10])));
-    expect(ids).not.toContain(10);
+  it('does not send another while one is on its way', () => {
+    // the tide launched at 3 s takes until 9 s to land; nothing more is sent before then
+    expect(run(10, () => false, (t) => t > 3 && t < 9).launches).toEqual([3, 9]);
   });
 
-  it('carries Pond, Ship and Toad only while they stay away (v2 10)', () => {
-    const g = new Guarantee();
-    const carried: [number, number][] = [];
-    // Toad shows up by itself at 100 s and stays until 150 s; Pond and Ship never do
-    for (let i = 0; i < 3500; i++) {
-      const present = g.seconds >= 100 && g.seconds < 150 ? [9] : [];
-      for (const id of g.update(0.1, new Set(), new Set(), present)) if (id >= 7 && id <= 9) carried.push([Math.round(g.seconds), id]);
-    }
-    const at = (id: number): number[] => carried.filter(([, x]) => x === id).map(([t]) => t);
-    expect(at(7)[0]).toBe(150);
-    expect(at(8)[0]).toBe(280);
-    // Toad was last seen at 150 s, so it is not carried before 270 s (120 s away), though its start time is 200 s
-    expect(at(9)[0]).toBe(270);
-    expect(at(7).slice(0, 3)).toEqual([150, 190, 230]);
+  it('never brings it while it is on the sea, and beckons after 8 s, then every 6 s', () => {
+    const r = run(30, () => true);
+    expect(r.launches).toEqual([]);
+    expect(r.beckons).toEqual([8, 14, 20, 26]);
   });
 
-  it('stops carrying a rare creature once it is collected', () => {
-    const g = new Guarantee();
-    const collected = new Set<number>();
-    const ids: number[] = [];
-    for (let i = 0; i < 2000; i++) {
-      if (g.seconds > 160) collected.add(7);
-      ids.push(...g.update(0.1, collected, new Set()).filter((id) => id === 7));
-    }
-    expect(ids).toEqual([7]);
-  });
-
-  it('starts LWSS at 10 collected and Pulsar at 11, before their time limits', () => {
-    const g = new Guarantee();
-    const ten = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(g.update(1, ten, new Set())).toEqual([11]);
-    ten.add(11);
-    expect(g.update(1, ten, new Set())).toEqual([12]);
+  it('starts the wait again when it comes back', () => {
+    // on the sea 0–10 s, away 10–20 s, back from 20 s
+    const r = run(32, (t) => t <= 10 || t > 20);
+    expect(r.beckons).toEqual([8, 28]);
+    expect(r.launches).toEqual([13, 16, 19]);
   });
 });

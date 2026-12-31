@@ -11,6 +11,7 @@ import sharp from 'sharp';
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 const dist = arg('dist', '../public/portfolio/yakou');
 const mode = arg('mode', 'look');
+const want = Number(arg("want", "1"));
 const limit = Number(arg('seconds', '120')) * 1000;
 const server = await preview({ preview: { port: 5203, strictPort: true }, build: { outDir: dist }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -45,9 +46,11 @@ async function trial(name, viewport, seed) {
   await page.waitForTimeout(3000); // reads the line on arrival first
   const t0 = Date.now();
   const recent = [];
-  let taps = 0, at = null;
+  let taps = 0, at = null; const log = [];
   while (Date.now() - t0 < limit) {
-    if ((await page.evaluate(() => window.__yakou.collected().length)) >= 1) { at = Date.now() - t0; break; }
+    const got = await page.evaluate(() => window.__yakou.collected().length);
+    if (got > log.length) log.push(Math.round((Date.now() - t0) / 1000));
+    if (got >= want) { at = Date.now() - t0; break; }
     const now = Date.now();
     while (recent.length && now - recent[0].t > 10_000) recent.shift();
     const cands = mode === 'random'
@@ -65,15 +68,15 @@ async function trial(name, viewport, seed) {
     await page.waitForTimeout(1200);
   }
   await page.close();
-  return { name, seed, mode, seconds: at === null ? null : Math.round(at / 1000), taps };
+  return { name, seed, mode, seconds: at === null ? null : Math.round(at / 1000), taps, log };
 }
 
 const rows = [];
 for (const [name, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
-  for (const seed of [1, 42, 123]) {
+  for (const seed of arg('seeds', '1,42,123').split(',').map(Number)) {
     const r = await trial(name, vp, seed);
     rows.push(r);
-    console.log(`${r.name} seed ${r.seed} ${r.mode}: ${r.seconds === null ? `none in ${limit / 1000} s` : `${r.seconds} s`} (${r.taps} taps)`);
+    console.log(`${r.name} seed ${r.seed} ${r.mode} found at [${r.log.join(', ')}]: ${r.seconds === null ? `none in ${limit / 1000} s` : `${r.seconds} s`} (${r.taps} taps)`);
   }
 }
 await browser.close();

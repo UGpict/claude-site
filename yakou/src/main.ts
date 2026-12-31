@@ -9,9 +9,10 @@ import { Effects } from './render/effects';
 import { Quality } from './render/quality';
 import { detect, type Found } from './dex/detector';
 import { SPECIES } from './dex/patterns';
-import { Guarantee, TOTAL, carryRadius, load, save, serialize, speciesCells, type Settings } from './dex/progress';
+import { Seeker, TOTAL, carryRadius, load, save, serialize, speciesCells, type Settings } from './dex/progress';
 import { Hint } from './ui/hint';
 import { DexBar, flyToDex, showName } from './ui/dex-bar';
+import { Seek } from './ui/seek';
 import { Finale } from './scene/finale';
 import { Sound } from './audio/sound';
 import { Controls } from './ui/settings';
@@ -65,7 +66,6 @@ if (saved?.board) {
   if (!calm) populate(life, rng);
 }
 const tide = new Tide(rng);
-const guarantee = new Guarantee();
 let marks = new Uint8Array(cols * rows);
 let found: Found[] = [];
 
@@ -106,14 +106,18 @@ function sizeCanvas(): void {
   renderer.resize(canvas.width, canvas.height);
 }
 
-// ---- detection (4.3) and the pulse on undiscovered creatures (4.5) ----
+/** The one being looked for (owner 12/31): the lowest id not collected yet, null when all are found. */
+const seeking = (): number | null => SPECIES.find((s) => !collected.has(s.id))?.id ?? null;
+
+// ---- detection (4.3) and the emphasis on the one being looked for (4.5, owner 12/31: only that one, so one thing stands out) ----
 function scan(): void {
   found = detect(life);
   marks = new Uint8Array(life.w * life.h);
   const pad = 2; // a glider moves at most a cell or two before the next scan
+  const want = seeking();
   for (const f of found) {
     seen.add(f.id);
-    if (collected.has(f.id)) continue;
+    if (f.id !== want) continue;
     for (let y = f.minY - pad; y <= f.maxY + pad; y++)
       for (let x = f.minX - pad; x <= f.maxX + pad; x++) marks[life.index(x, y)] = 255;
   }
@@ -149,7 +153,14 @@ setInterval(() => { if (document.visibilityState === 'visible') persist(); }, SA
 
 // ---- dex (4.5) ----
 const ui = document.getElementById('ui')!;
+const seek = new Seek(ui);
 const dex = new DexBar(ui, collected);
+function showTarget(): void {
+  const id = seeking();
+  seek.set(id, collected.size, TOTAL);
+  dex.setCurrent(id);
+}
+showTarget();
 document.documentElement.style.setProperty('--dex-rest', String(DEX.dexRestOpacity));
 
 function collect(f: Found): void {
@@ -159,7 +170,8 @@ function collect(f: Found): void {
   showName(layer, sp, (b.x0 + b.x1) / 2, b.y0 - 10);
   const points = f.cells.map(([x, y]) => toCss(x, y));
   dex.light();
-  flyToDex(layer, points, dex.slotCenter(f.id), isReduced()).then(() => dex.refresh());
+  flyToDex(layer, points, dex.slotCenter(f.id), isReduced()).then(() => { dex.refresh(); showTarget(); });
+  seeker.reset();
   live.textContent = `${sp.ja}（${sp.name}）を見つけた。${TOTAL}種のうち${collected.size}種め。`;
   sound.collect(f.id);
   scan();
@@ -177,6 +189,8 @@ new Controls(ui, {
     collected.clear();
     seen.clear();
     dex.refresh();
+    showTarget();
+    seeker.reset();
     life = new Life(cols, rows);
     populate(life, rng);
     scan();
@@ -320,6 +334,25 @@ function hover(e: PointerEvent): void {
   }
 }
 
+// ---- one at a time (owner 12/31): the tide brings the one being looked for when it is away, and it beckons now and then ----
+const seeker = new Seeker();
+function seekTarget(dt: number): void {
+  const want = seeking();
+  if (want === null) return;
+  const cells = speciesCells(want);
+  const here = found.find((f) => f.id === want);
+  const { launch, beckon } = seeker.update(dt, !!here, tide.runs.some((r) => r.cargo.cells === cells));
+  if (launch) {
+    // it lands inside the screen, so its arrival is seen
+    const m = Math.min(DEX.seekMarginCells, Math.floor(Math.min(life.w, life.h) / 4));
+    tide.launch({ cells, x: m + rng.int(life.w - 2 * m), y: m + rng.int(life.h - 2 * m), o: rng.int(8), clearRadius: carryRadius(want) });
+  }
+  if (beckon && here) {
+    const b = boxOf(here);
+    fx.ripple((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, time);
+  }
+}
+
 // ---- loop: fixed time step, decoupled from the frame rate; never catch up after a pause (3.1) ----
 let acc = 0;
 let last = performance.now();
@@ -333,7 +366,13 @@ if (hud) { hud.className = 'debug'; document.body.append(hud); }
 
 function generation(period: number): void {
   life.step();
-  if (!calm) tide.update(period, life);
+  if (!calm) {
+    const want = seeking();
+    for (const c of tide.update(period, life)) {
+      // the one being looked for lands with a soft light, so the eye goes to it (owner 12/31)
+      if (want !== null && c.cells === speciesCells(want)) { const [x, y] = toCss(c.x, c.y); fx.glow(x, y, time); }
+    }
+  }
   if (life.generation % DEX.scanEveryGens === 0) scan();
 }
 
@@ -349,12 +388,7 @@ function frame(now: number): void {
   if (acc >= period) acc = acc % period;
   if (steps > 0) renderer.upload(life, marks);
 
-  // the guarantee counts seconds the sea was shown, not generations (v2 10); the loop stops while the tab is hidden
-  if (!finale && !calm) {
-    for (const id of guarantee.update(dt, collected, seen, found.map((f) => f.id))) {
-      tide.launch({ cells: speciesCells(id), x: rng.int(life.w), y: rng.int(life.h), o: rng.int(8), clearRadius: carryRadius(id) });
-    }
-  }
+  if (!finale && !calm) seekTarget(dt);
   fx.distort = !isReduced();
   fx.update(dt, time);
   fx.prune(time);
@@ -391,7 +425,7 @@ function frame(now: number): void {
         `${renderer.kind}  ${fps.toFixed(0)} fps\n` +
         `seed ${seed}  grid ${life.w}×${life.h}\n` +
         `gen ${life.generation}  alive ${pop} (${((pop / (life.w * life.h)) * 100).toFixed(1)}%)  births ${life.births}\n` +
-        `tide in ${(tideInterval(life.w * life.h) - tide.elapsed).toFixed(1)} s  t ${guarantee.seconds.toFixed(0)} s\n` +
+        `tide in ${(tideInterval(life.w * life.h) - tide.elapsed).toFixed(1)} s  seeking ${seeking() ?? '-'}\n` +
         `found ${found.map((f) => SPECIES[f.id - 1]!.name).join(' ') || '-'}\n` +
         `dex ${collected.size}/${TOTAL}  seen ${[...seen].sort((a, b) => a - b).join(',')}  quality ${quality.level}`;
     }
@@ -413,6 +447,7 @@ if (debug) {
   (window as unknown as Record<string, unknown>).__yakou = {
     targets: () => detect(life).filter((f) => !collected.has(f.id)).map((f) => ({ id: f.id, ...boxOf(f) })),
     collected: () => [...collected].sort((a, b) => a - b),
+    seeking: () => seeking(),
     population: () => life.population(),
     planted: () => planted,
     fps: () => fps,

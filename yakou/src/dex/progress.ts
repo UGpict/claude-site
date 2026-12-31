@@ -16,39 +16,38 @@ export interface Saved {
   board: Life | null;
 }
 
-/** 4.2: which rare creatures the tide should carry, counted in visible seconds. */
-export class Guarantee {
-  /** seconds the page has been shown (v2 10: real time, not generations) */
-  seconds = 0;
-  private nextAt = new Map<number, number>();
-  private lastSeen = new Map<number, number>();
+/**
+ * One at a time (owner 12/31, replaces the 4.2 guarantee that carried rare creatures after 150–420 s): the one being looked for
+ * is brought by the tide whenever it has been away seekGapSeconds, and while it is on the sea and not touched it beckons after
+ * beckonAfterSeconds, then every beckonEverySeconds. Time is seconds the sea was shown.
+ */
+export class Seeker {
+  private away = 0;
+  private sinceHere = -1;
+  private nextBeckon = 0;
 
   /**
-   * @param seen ids that have appeared on the board at least once
-   * @param present ids on the board right now (for Pond, Ship and Toad, which are carried while they stay away)
-   * @returns ids to carry now
+   * @param here the one being looked for is on the board now
+   * @param coming a tide carrying it is on its way
    */
-  update(dt: number, collected: ReadonlySet<number>, seen: ReadonlySet<number>, present: Iterable<number> = []): number[] {
-    this.seconds += dt;
-    for (const id of present) this.lastSeen.set(id, this.seconds);
-    const g = DEX.guarantee, t = this.seconds, n = collected.size;
-    const due: number[] = [];
-    const want = (id: number, active: boolean): void => {
-      if (collected.has(id) || !active) { this.nextAt.delete(id); return; }
-      const at = this.nextAt.get(id);
-      if (at === undefined || t >= at) { due.push(id); this.nextAt.set(id, t + g.repeatSeconds); }
-    };
-    // Beacon starts only if it never showed up on its own; once started it repeats until collected
-    want(10, (t >= g.beaconAfterSeconds && !seen.has(10)) || this.nextAt.has(10));
-    want(11, t >= g.lwssAfterSeconds || n >= g.lwssAfterCollected);
-    want(12, t >= g.pulsarAfterSeconds || n >= g.pulsarAfterCollected);
-    for (const [k, after] of Object.entries(g.rareAfter)) {
-      const id = Number(k);
-      const away = t - (this.lastSeen.get(id) ?? -Infinity) >= g.rareAbsentSeconds;
-      // once carrying has started it repeats every repeatSeconds until the creature shows up or is collected
-      want(id, t >= after && away);
+  update(dt: number, here: boolean, coming: boolean): { launch: boolean; beckon: boolean } {
+    if (!here) {
+      this.sinceHere = -1;
+      this.away += dt;
+      if (this.away >= DEX.seekGapSeconds && !coming) { this.away = 0; return { launch: true, beckon: false }; }
+      return { launch: false, beckon: false };
     }
-    return due;
+    this.away = 0;
+    if (this.sinceHere < 0) { this.sinceHere = 0; this.nextBeckon = DEX.beckonAfterSeconds; }
+    this.sinceHere += dt;
+    if (this.sinceHere >= this.nextBeckon) { this.nextBeckon += DEX.beckonEverySeconds; return { launch: false, beckon: true }; }
+    return { launch: false, beckon: false };
+  }
+
+  /** a new one is being looked for (a find, a new sea): it starts away, with no wait carried over */
+  reset(): void {
+    this.away = 0;
+    this.sinceHere = -1;
   }
 }
 

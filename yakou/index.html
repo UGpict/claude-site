@@ -64,7 +64,22 @@
   body.capture .intro { display: none; }
   body.capture .hint, body.capture .debug, body.capture #ui { display: none; }
   #ui > * { transition: opacity 1.2s ease; }
-  body.idle #ui > :not(.dex) { opacity: 0; }
+  body.idle #ui > :not(.dex):not(.seek) { opacity: 0; }
+  /* the one being looked for (owner 12/31): always at the top, its shape large enough to match on the sea */
+  .seek { position: fixed; left: 50%; top: calc(12px + var(--safe-t, 0px)); transform: translateX(-50%); margin: 0; text-align: center; pointer-events: none;
+    padding: 10px 18px 12px; border-radius: 16px; background: radial-gradient(closest-side, rgba(3,19,27,.78), rgba(3,19,27,.5) 70%, rgba(3,19,27,0)); }
+  .seek p { margin: 0; color: var(--text); font: 13px/1.4 var(--ui-font); letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+  .seek .meta { color: var(--text-2); font-size: 12px; }
+  .seek .pic { width: 64px; height: 64px; margin: 6px auto; }
+  .seek .pic:empty { display: none; }
+  .seek svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .seek circle { fill: var(--tint-hi); opacity: .95; filter: drop-shadow(0 0 1px var(--tint)); }
+  /* narrow screens: below the back link and the controls, not between them */
+  @media (max-width: 640px) { .seek { top: calc(50px + var(--safe-t, 0px)); padding-top: 4px; } }
+  .seek.in { animation: seek-in 1.2s ease both; }
+  @keyframes seek-in { from { opacity: 0; } to { opacity: 1; } }
+  .dex button.current circle { opacity: .75; }
+  .dex button.current { box-shadow: inset 0 0 0 1px var(--tint); }
   body.idle #ui > :focus-within { opacity: 1; }
 
   /* top bar: back on the left, sound and settings on the right, inside the safe area */
@@ -176,6 +191,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .switch, .switch::after, .icon-button, .hint, .intro, #ui > * { transition: none; }
+    .seek.in { animation: none; }
   }
 
   #layer { position: fixed; inset: 0; pointer-events: none; }
@@ -190,7 +206,7 @@
 <body>
 <canvas id="sea" aria-label="夜の海。光の群れが動いている。"></canvas>
 <div id="layer" aria-hidden="true"></div>
-<div class="intro" id="intro"><h1>夜光</h1><p>夜の海にすむ、12の光の生き物をさがす。</p></div>
+<div class="intro" id="intro"><h1>夜光</h1><p>夜の海から、12の光の生き物を1匹ずつ見つける。</p></div>
 <p class="hint" id="hint" aria-live="polite">水面にふれると、光が生まれます。</p>
 <div id="ui">
   <a class="back" href="/portfolio/" aria-label="ポートフォリオ（伊藤大智）に戻る"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>伊藤大智</a>

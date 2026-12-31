@@ -1,7 +1,7 @@
 import { TOUCH } from '../config';
 
-const FIRST = '水面にふれると、光が生まれます。';
-const SHAPE = '形を保ったまま動く光が、生き物です。ふれると図鑑に入ります。';
+const FIRST = '上と同じ形の光に、ふれてください。';
+const SHAPE = 'ふれた場所には光が生まれます。探すのは、上と同じ形の光です。';
 
 /**
  * First experience (v2 9, owner 12/30). The title and one line on arrival, then two small lines at the bottom:

@@ -117,6 +117,26 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   add('reload-keeps-dex', '8.3', after === have.length && have.length > 0, `${have.length} → ${after}`, 'same count');
   await page.close();
 }
+// one at a time (owner 12/31): the panel names the one being looked for, the tide brings it soon, and a find moves to the next
+{
+  const { page } = await open({ width: 1440, height: 900 }, 1, 'seed=3&dex=4&debug=1');
+  const panel = () => page.evaluate(() => document.querySelector('.seek')?.textContent ?? '');
+  const before = await panel();
+  const t0 = Date.now();
+  let t = null;
+  while (!t && Date.now() - t0 < 15_000) {
+    t = (await page.evaluate(() => window.__yakou.targets())).find((x) => x.id === 5) ?? null;
+    if (!t) await page.waitForTimeout(250);
+  }
+  const arrived = t ? (Date.now() - t0) / 1000 : null;
+  if (t) await page.mouse.click((t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2);
+  await page.waitForTimeout(2500);
+  const next = await page.evaluate(() => window.__yakou.seeking());
+  const after = await panel();
+  const ok = before.includes('5 / 12') && arrived !== null && arrived <= 12 && next === 6 && after.includes('6 / 12');
+  add('one-at-a-time', '4 (12/31)', ok, `panel ${before.includes('5 / 12') ? '5/12' : '?'}, on the sea in ${arrived === null ? 'never' : `${arrived.toFixed(0)} s`}, then ${next} ${after.includes('6 / 12') ? '6/12' : '?'}`, 'named, on the sea ≤ 12 s, then the next');
+  await page.close();
+}
 // finale: reachable from ?finale=1, shows the line and the choices, our sea alive; Esc skips straight to the choice
 {
   const { page } = await open({ width: 1440, height: 900 }, 1, 'finale=1&debug=1');
@@ -168,7 +188,7 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   for (let i = 0; i < 30 && !shape; i++) {
     await page.waitForTimeout(500);
     const h = await hintState();
-    if (h.shown && h.text.startsWith('形を保ったまま')) shape = h;
+    if (h.shown && h.text.startsWith('ふれた場所には')) shape = h;
   }
   const planted = await page.evaluate(() => window.__yakou.planted());
   await page.reload();
@@ -180,9 +200,9 @@ for (const [name, vp, scale, target] of [['desktop', { width: 1440, height: 900 
   for (let i = 0; i < 16 && !again; i++) {
     await page.waitForTimeout(500);
     const h = await hintState();
-    if (h.shown && h.text.startsWith('形を保ったまま')) again = true;
+    if (h.shown && h.text.startsWith('ふれた場所には')) again = true;
   }
-  const ok = first.shown && first.text === '水面にふれると、光が生まれます。' && !afterTap.shown && planted >= 1 && !!shape && !again;
+  const ok = first.shown && first.text === '上と同じ形の光に、ふれてください。' && !afterTap.shown && planted >= 1 && !!shape && !again;
   add('intro', '9 (12/30)', intro.shown && intro.text.includes('12の光の生き物') && introGone, `at 1.5 s ${intro.shown ? 'shown' : 'hidden'}, at 7.8 s ${introGone ? 'gone' : 'still up'}`, 'says what this is, then leaves');
   add('first-hints', '9 (v2)', ok, `first ${first.shown ? 'shown' : 'hidden'}, after tap ${afterTap.shown ? 'shown' : 'gone'}, shape ${shape ? 'once' : 'never'}, after reload ${again ? 'again' : 'not again'}`, 'first line, gone at tap, shape line once');
   await page.close();

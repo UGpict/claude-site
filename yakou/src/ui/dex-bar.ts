@@ -6,7 +6,7 @@ import { icon } from './icons';
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** The creature's shape as dots. Undiscovered ones show the same shape, faint (owner 12/30: so you know what to look for). */
-function shapeSvg(sp: Species): SVGSVGElement {
+export function shapeSvg(sp: Species): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('aria-hidden', 'true');
   const { w, h } = bounds(sp.cells);
@@ -18,6 +18,12 @@ function shapeSvg(sp: Species): SVGSVGElement {
     svg.append(c);
   }
   return svg;
+}
+
+/** What the shape does on the sea, in a few words (the dex card and the seek panel). */
+export function moves(id: number): string {
+  const sp = SPECIES.find((s) => s.id === id)!;
+  return sp.period === 1 ? '動かない' : id === 3 || id === 11 ? '泳いでいく' : '同じ場所でまたたく';
 }
 
 /**
@@ -88,6 +94,11 @@ export class DexBar {
     }
   }
 
+  /** the slot of the one being looked for stands out from the other undiscovered ones (owner 12/31) */
+  setCurrent(id: number | null): void {
+    for (const [i, b] of this.items) b.classList.toggle('current', i === id);
+  }
+
   /** Centre of a dex slot in css px, where collected light flies to. */
   slotCenter(id: number): [number, number] {
     const r = this.items.get(id)!.getBoundingClientRect();
@@ -102,7 +113,6 @@ export class DexBar {
     const h = document.createElement('p'); h.className = 'name';
     const meta = document.createElement('p'); meta.className = 'meta';
     const note = document.createElement('p'); note.className = 'note';
-    const moves = sp.period === 1 ? '動かない' : sp.id === 3 || sp.id === 11 ? '泳いでいく' : '同じ場所でまたたく';
     if (k) {
       h.textContent = sp.ja;
       const en = document.createElement('span'); en.textContent = sp.name; h.append(en);
@@ -111,7 +121,7 @@ export class DexBar {
     } else {
       // an undiscovered one tells you what to look for, not what it is (owner 12/30)
       h.textContent = 'まだ見つけていない光';
-      meta.textContent = `${sp.cells.length}つの点、${moves}`;
+      meta.textContent = `${sp.cells.length}つの点、${moves(sp.id)}`;
       note.textContent = 'この形の光が、海のどこかにいます。見つけたら、ふれてください。';
     }
     const pic = shapeSvg(sp); pic.classList.add('pic'); pic.classList.toggle('known', k);
